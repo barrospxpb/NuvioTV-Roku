@@ -1,12 +1,26 @@
 <div align="center">
 
+<!-- Banner futuro: depois de adicionar assets/banner.png no repositório, remova os marcadores de comentário da próxima linha.
+<img src="assets/banner.png" alt="NuvioTV-Roku — by MatteoStudio" width="100%">
+-->
+
 # NuvioTV-Roku
 
 **Unofficial Nuvio client for Roku OS**
 
-Developed by **[MatteoStudio](https://matteostudio.pages.dev)** (Matheus)
+Developed by **[MatteoStudio](https://matteostudio.pages.dev)** (Matheus)  
+Built with **BrightScript** and **SceneGraph**.
 
-Built with BrightScript and SceneGraph.
+<p>
+  <a href="https://matteostudio.pages.dev"><img alt="Website — MatteoStudio" src="https://img.shields.io/badge/Website-MatteoStudio-7C3AED?style=for-the-badge"></a>
+  <a href="https://github.com/barrospxpb/NuvioTV-Roku/releases"><img alt="GitHub Releases" src="https://img.shields.io/badge/GitHub-Releases-2563EB?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License — GPL 3.0" src="https://img.shields.io/badge/License-GPL--3.0-6D28D9?style=for-the-badge"></a>
+  <a href="https://github.com/sponsors/barrospxpb"><img alt="Support the Project" src="https://img.shields.io/badge/Support-Project-EC4899?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+<p>
+  <img alt="Platform — Roku OS" src="https://img.shields.io/badge/Platform-Roku_OS-5B21B6?style=flat-square">
+  <img alt="Status — In development" src="https://img.shields.io/badge/Status-In_Development-F59E0B?style=flat-square">
+</p>
 
 </div>
 
