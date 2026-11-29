@@ -2,8 +2,6 @@
 
 <img src="banner.png" alt="NuvioTV-Roku — by Matteo Studio" width="100%">
 
-# NuvioTV-Roku
-
 **Unofficial Nuvio client for Roku OS**
 
 Developed by **[MatteoStudio](https://matteostudio.pages.dev)** (Matheus)  
@@ -17,7 +15,13 @@ Built with **BrightScript** and **SceneGraph**.
 </p>
 <p>
   <img alt="Platform — Roku OS" src="https://img.shields.io/badge/Platform-Roku_OS-5B21B6?style=flat-square">
-  <img alt="Status — In development" src="https://img.shields.io/badge/Status-In_Development-F59E0B?style=flat-square">
+  <img alt="Status — Beta Testing" src="https://img.shields.io/badge/Status-Beta_Testing-F59E0B?style=flat-square">
+</p>
+
+<p>
+  <a href="PRIVACY.md">Privacy Policy / Privacidade</a> ·
+  <a href="TERMS.md">Terms of Use / Termos de uso</a> ·
+  <a href="https://github.com/barrospxpb/NuvioTV-Roku/issues">Support / Suporte</a>
 </p>
 
 </div>
