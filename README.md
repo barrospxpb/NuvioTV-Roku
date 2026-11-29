@@ -1,8 +1,6 @@
 <div align="center">
 
-<!-- Banner futuro: depois de adicionar assets/banner.png no repositório, remova os marcadores de comentário da próxima linha.
-<img src="assets/banner.png" alt="NuvioTV-Roku — by MatteoStudio" width="100%">
--->
+<img src="banner.png" alt="NuvioTV-Roku — by Matteo Studio" width="100%">
 
 # NuvioTV-Roku
 
