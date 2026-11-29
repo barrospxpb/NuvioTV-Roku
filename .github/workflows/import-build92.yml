@@ -1,0 +1,66 @@
+name: Import Build 92 source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: import-build-92
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA256: ba0d40311489f9face0bee489eaade16dd267b9cbe5c564a426374bff578f2f2
+      ORIGINAL_TAG_SHA: 4f8461e0b7ca4b52f16458427b4ac024ffdbd9cf
+      RELEASE_TAG: v1.1-beta
+      ASSET_NAME: NuvioTV-Roku-v1.1-beta.zip
+    steps:
+      - name: Download and verify the exact reviewed beta package
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET_NAME" --dir "$RUNNER_TEMP"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/$ASSET_NAME" | sha256sum -c -
+      - name: Import source without changing project documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone --branch main "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/repo"
+          cd "$RUNNER_TEMP/repo"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.autocrlf false
+          test ! -e roku
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG")" = "$ORIGINAL_TAG_SHA"
+          python - <<'PY'
+          import os, pathlib, zipfile, stat
+          archive = pathlib.Path(os.environ["RUNNER_TEMP"]) / os.environ["ASSET_NAME"]
+          allowed = {"source", "components", "images", "fonts", "locale", "web", "manifest", "LICENSE", "SOURCE-AND-LICENSE.txt"}
+          with zipfile.ZipFile(archive) as z:
+              items = z.infolist()
+              assert len(items) == 766 and len({i.filename for i in items}) == 766
+              assert z.testzip() is None
+              for i in items:
+                  p = pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and ".." not in p.parts and "\\" not in i.filename
+                  assert p.parts[0] in allowed and not i.is_dir()
+                  assert not stat.S_ISLNK(i.external_attr >> 16)
+              assert b"build_version=92" in z.read("manifest")
+              z.extractall("roku")
+          PY
+          git add -- roku
+          python - <<'PY'
+          import os, zipfile, subprocess
+          with zipfile.ZipFile(os.path.join(os.environ["RUNNER_TEMP"],os.environ["ASSET_NAME"])) as z:
+              for name in z.namelist():
+                  staged = subprocess.check_output(["git","show",":roku/"+name])
+                  assert staged == z.read(name), name
+          PY
+          git diff --cached --name-only | awk '!/^roku\// {bad=1} END {exit bad}'
+          git commit -m "Publish exact NuvioTV-Roku Build 92 beta source"
+          git tag -f "$RELEASE_TAG" HEAD
+          git push --atomic --force-with-lease="refs/tags/$RELEASE_TAG:$ORIGINAL_TAG_SHA" origin HEAD:refs/heads/main "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          git ls-remote origin refs/heads/main "refs/tags/$RELEASE_TAG"
