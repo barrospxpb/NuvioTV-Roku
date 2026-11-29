@@ -20,8 +20,13 @@ Built with BrightScript and SceneGraph.
 
 ## Credits / Créditos
 
-- **Original Roku project, development and maintenance / Projeto Roku, desenvolvimento e manutenção:** **MatteoStudio (Matheus)** — [matteostudio.pages.dev](https://matteostudio.pages.dev).
-- **Nuvio ecosystem / Ecossistema Nuvio:** créditos aos criadores e contribuidores dos projetos Nuvio e da comunidade que inspirou esta experiência.
+- **Nuvio / Projeto original:** [NuvioMedia](https://github.com/NuvioMedia) — criadores e contribuidores do ecossistema Nuvio, inspiração fundamental para este projeto. / Creators and contributors of the Nuvio ecosystem, a fundamental inspiration for this project.
+- **Nuvio Legacy:** [iqui27/nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) — trabalho de adaptação nativa para TVs e referência importante para a comunidade. / Native TV adaptation and an important community reference.
+- **NuvioTV-Roku / Adaptação para Roku:** **[MatteoStudio](https://matteostudio.pages.dev) (Matheus)** — desenvolvimento e manutenção da versão independente para Roku OS (BrightScript/SceneGraph). / Development and maintenance of this independent Roku OS client.
+
+**Acknowledgement / Agradecimento:** This project exists thanks to the work shared by the Nuvio and Nuvio Legacy communities. We recognize their original creators and contributors. / Este projeto só é possível graças ao trabalho compartilhado pelas comunidades Nuvio e Nuvio Legacy. Reconhecemos seus criadores e colaboradores.
+
+*Independent and unofficial project; not affiliated with or endorsed by NuvioMedia, iqui27 or BestCine. / Projeto independente e não oficial, sem afiliação ou endosso desses projetos.*
 
 Contributions and third-party components will be credited as they are incorporated. Forks and redistributed versions must observe the applicable open-source licenses and preserve required notices.
 
