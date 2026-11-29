@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ProfilePicker" extends="Group">
+    <interface>
+        <field id="profiles" type="array" onChange="build" />
+        <field id="selected" type="string" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/ProfilePicker.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x0B0C11FF" />
+        <Poster width="1920" height="1080" uri="pkg:/images/legacy_original_login_bg.jpg" loadDisplayMode="scaleToFill" opacity="0.17" />
+        <Label id="heading" translation="[0,170]" width="1920" height="85" horizAlign="center" color="0xFFFFFFFF" text="Quem está assistindo?"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="45" /> </Label>
+        <Label id="subheading" translation="[0,265]" width="1920" height="46" horizAlign="center" color="0xD7D9E2FF" text="Cada perfil tem sua própria lista e seu progresso."> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+        <Group id="row" translation="[0,422]" />
+        <Label id="statusText" translation="[0,792]" width="1920" height="48" horizAlign="center" color="0xC8CEDAFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+        <Label translation="[0,865]" width="1920" height="46" horizAlign="center" color="0x9BA6B8FF" text="←  →  escolher perfil     •     OK  continuar"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+        <Label translation="[100,990]" width="400" height="40" color="0x78869AFF" text="BACK: voltar"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+    </children>
+</component>

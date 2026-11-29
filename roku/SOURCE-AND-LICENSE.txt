@@ -1,0 +1,25 @@
+Nuvio TV para Roku — Build 82 (experimental source integration)
+
+Origem principal: Esmequiinn/NuvioTVSmart-Roku v0.1.8-IPTV,
+https://github.com/Esmequiinn/NuvioTVSmart-Roku
+Licença upstream: GNU GPL-3.0 (ver LICENSE).
+
+Derivado também das alterações anteriores do Nuvio Roku v1.0.0 RC1.2.26,
+com interfaces de QR e perfis preservadas em novos componentes XML/BrightScript.
+O aplicativo não é o cliente Roku oficial do Nuvio.
+
+Alterações desta distribuição: UI de login e perfis, recursos visuais dessas telas,
+versão, migração local não destrutiva de registry. As APIs e o motor de UI/player
+Esmequiinn 0.1.8 são mantidos na estrutura original.
+
+Redistribuição e modificações sob as condições GPL-3.0.
+Respeite também direitos sobre marcas e imagens.
+
+Referência visual da Home (tipografia, hierarquia e rampas de contraste):
+Nuvio Native Legacy, iqui27 — https://github.com/iqui27/nuvio-native-legacy
+Arquivos consultados: src/layout.h, src/text.c, src/home.c, src/gfx.c.
+Adaptação independente para SceneGraph, com fontes nativas do Roku.
+
+Hotfix 07 FIX 01: only icon PNGs adapted from the prior Interface Padrao revision, derived from Nuvio Native Legacy (iqui27), deploy/app/art/icones. See images/LICENSE-LUCIDE.txt for Lucide/Feather license. All poster masks, borders, glass textures, code and layouts restored to the approved Quality Padrao package.
+
+Hotfix 08 unificado: adaptação independente da página de detalhes para Roku SceneGraph, inspirada no Nuvio Native Legacy (iqui27). Integra as correções do Hotfix 08 Visual e o layout do Hotfix 08 Legacy. Mantém a licença GPL-3.0 e as atribuições existentes.

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="RatePanel" extends="Group">
+    <interface>
+        <field id="data" type="assocarray" onChange="onData" />
+        <field id="result" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/RatePanel.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x000000B8" />
+        <Group id="card" translation="[540,190]">
+            <Poster id="cardBg" width="840" height="700" uri="pkg:/images/card.9.png" blendColor="0x17171CF7" />
+            <Label id="kicker" translation="[0,48]" width="840" horizAlign="center" color="0xA9A9B8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="33" /> </Label>
+            <Label id="title" translation="[60,86]" width="720" horizAlign="center" wrap="true" maxLines="2" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="36" /> </Label>
+            <Label id="subtitle" translation="[60,0]" width="720" horizAlign="center" color="0xA9A9B8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+            <Group id="scoreBox">
+                <Label id="score" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="45" /> </Label>
+                <Label id="scoreMax" color="0x77778AFF" text="/10"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="36" /> </Label>
+            </Group>
+            <Group id="starsBox">
+                <Poster id="starsPill" uri="pkg:/images/pill.9.png" height="112" />
+                <Poster id="starsRing" uri="pkg:/images/iring.9.png" height="112" visible="false" />
+                <Group id="stars" translation="[36,20]" />
+            </Group>
+            <Label id="syncs" translation="[60,0]" width="720" horizAlign="center" color="0x8A8A99FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+            <Group id="buttons" />
+        </Group>
+    </children>
+</component>

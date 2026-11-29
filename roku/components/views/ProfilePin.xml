@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ProfilePin" extends="Group">
+    <interface>
+        <field id="name" type="string" onChange="reset" />
+        <field id="error" type="string" onChange="onError" />
+        <field id="working" type="boolean" onChange="paintSupport" />
+        <field id="pin" type="string" alwaysNotify="true" />
+        <field id="cancel" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/ProfilePin.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x050507FF" />
+        <Label id="heading" translation="[160,190]" width="1600" horizAlign="center" wrap="true" maxLines="2" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="45" /> </Label>
+        <Group id="boxes" translation="[0,310]" />
+        <Label id="support" translation="[260,480]" width="1400" horizAlign="center" color="0xA9A9B8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+        <Group id="keys" translation="[0,560]" />
+        <Label id="forgot" translation="[260,990]" width="1400" horizAlign="center" color="0x7C7C88FF" text="¿Olvidaste el PIN? Restablécelo desde tu cuenta en la web de Nuvio."> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+    </children>
+</component>
