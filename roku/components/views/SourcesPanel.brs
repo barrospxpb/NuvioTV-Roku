@@ -9,10 +9,10 @@ sub init()
     m.heading.text = L("Fuentes")
     m.closeLabel.text = L("Cerrar")
     m.empty.text = L("No hay fuentes de este complemento.")
-    m.cardH = 156
-    m.gap = 14
+    m.cardH = 116
+    m.gap = 12
     m.slots = []
-    for i = 0 to 4
+    for i = 0 to 5
         m.slots.Push(Card_Make())
     end for
     m.streams = []
@@ -27,37 +27,37 @@ end sub
 function Card_Make() as object
     g = m.listGroup.createChild("Group")
     bg = g.createChild("Poster")
-    bg.uri = "pkg:/images/card.9.png"
-    bg.width = 824
+    bg.uri = "pkg:/images/det_glass.9.png"
+    bg.width = 640
     bg.height = m.cardH
     ring = g.createChild("Poster")
     ring.uri = "pkg:/images/iring.9.png"
-    ring.width = 824
+    ring.width = 640
     ring.height = m.cardH
     ring.visible = false
     addon = g.createChild("Label")
-    addon.translation = [28, 18]
-    addon.width = 600
-    addon.font = NV_InterFont("Bold", 27)
+    addon.translation = [18, 10]
+    addon.width = 400
+    addon.font = NV_InterFont("Bold", 22)
     name = g.createChild("Label")
-    name.translation = [28, 46]
-    name.width = 768
-    name.font = NV_InterFont("Bold", 33)
+    name.translation = [18, 36]
+    name.width = 604
+    name.font = NV_InterFont("Bold", 28)
     name.color = "0xFFFFFFFF"
     desc = g.createChild("Label")
-    desc.translation = [28, 82]
-    desc.width = 768
-    desc.height = 40
+    desc.translation = [18, 67]
+    desc.width = 604
+    desc.height = 28
     desc.wrap = false
-    desc.font = NV_InterFont("Regular", 27)
-    desc.color = "0xA9A9B8FF"
+    desc.font = NV_InterFont("Regular", 23)
+    desc.color = "0xC8C8C8FF"
     now = g.createChild("Label")
-    now.translation = [500, 18]
-    now.width = 296
+    now.translation = [414, 10]
+    now.width = 208
     now.horizAlign = "right"
-    now.font = NV_InterFont("Bold", 27)
+    now.font = NV_InterFont("Bold", 22)
     badges = g.createChild("Group")
-    badges.translation = [28, 116]
+    badges.translation = [18, 94]
     return { g: g, bg: bg, ring: ring, addon: addon, name: name, desc: desc, now: now, badges: badges, bound: -1 }
 end function
 
@@ -69,6 +69,9 @@ end function
 sub onData()
     d = m.top.data
     if type(d) <> "roAssociativeArray" then return
+    for each slot in m.slots
+        slot.bound = -1
+    end for
     m.streams = []
     if type(d.streams) = "roArray" then m.streams = d.streams
     m.current = ToInt(d.current, -1)
@@ -107,15 +110,17 @@ sub Chips_Build()
         g = m.chipsGroup.createChild("Group")
         g.translation = [x, 0]
         pill = g.createChild("Poster")
-        pill.uri = "pkg:/images/pill.9.png"
-        pill.height = 58
+        pill.uri = "pkg:/images/det_glass.9.png"
+        pill.height = 52
         label = g.createChild("Label")
-        label.font = NV_InterFont("Bold", 27)
+        label.font = NV_InterFont("Bold", 22)
         label.text = Left(c.label, 28)
-        label.height = 58
+        label.height = 52
         label.vertAlign = "center"
-        label.translation = [24, 0]
-        w = Int(label.boundingRect().width) + 48
+        label.translation = [18, 0]
+        w = Int(label.boundingRect().width) + 36
+        if w > 620 then w = 620
+        label.width = w - 36
         pill.width = w
         m.chipNodes.Push({ g: g, pill: pill, label: label, x: x, w: w })
         x = x + w + 12
@@ -145,28 +150,35 @@ sub Bind(slot as object, idx as integer)
     slot.addon.text = UCase(Str_Of(s.addon))
     slot.name.text = Str_Of(s.name)
     slot.desc.text = Str_Of(s.desc)
-    if idx = m.current then slot.now.text = L("Reproduciendo") else slot.now.text = ""
+    if idx = m.current then slot.now.text = m.top.playbackStatus else slot.now.text = ""
     slot.badges.removeChildrenIndex(slot.badges.getChildCount(), 0)
     x = 0
     if type(s.badges) = "roArray"
         for each b in s.badges
-            if type(b) = "roAssociativeArray" and Str_Of(b.i) <> "" and x < 640
+            if type(b) = "roAssociativeArray" and Str_Of(b.i) <> "" and x < 550
                 p = slot.badges.createChild("Poster")
                 p.uri = Str_Of(b.i)
-                p.height = 28
-                p.width = 84
-                p.loadHeight = 56
+                p.height = 18
+                p.width = 66
+                p.loadHeight = 36
                 p.loadDisplayMode = "scaleToFit"
                 p.translation = [x, 0]
-                x = x + 92
+                x = x + 72
             end if
         end for
     end if
     slot.bound = idx
 end sub
 
+sub onPlaybackStatus()
+    if type(m.slots) <> "roArray" then return
+    for each slot in m.slots
+        if slot.bound = m.current and slot.bound >= 0 then slot.now.text = m.top.playbackStatus
+    end for
+end sub
+
 sub paint()
-    ac = accent()
+    ac = "0xE8E8E8FF"
     for i = 0 to m.slots.Count() - 1
         slot = m.slots[i]
         row = m.first + i
@@ -176,9 +188,14 @@ sub paint()
             slot.g.visible = true
             slot.g.translation = [0, i * (m.cardH + m.gap)]
             focused = m.zone = "list" and row = m.index
-            slot.ring.visible = focused
-            slot.ring.blendColor = ac
-            if focused then slot.bg.blendColor = "0x2C2C36FF" else slot.bg.blendColor = "0x1E1E26FF"
+            slot.ring.visible = false
+            if focused
+                slot.bg.uri = "pkg:/images/det_focus.9.png"
+                slot.bg.blendColor = "0xFFFFFFFF"
+            else
+                slot.bg.uri = "pkg:/images/det_glass.9.png"
+                slot.bg.blendColor = "0xA0A0A0FF"
+            end if
             slot.addon.color = ac
             slot.now.color = ac
         else
@@ -189,28 +206,30 @@ sub paint()
     for i = 0 to m.chipNodes.Count() - 1
         n = m.chipNodes[i]
         active = i = m.chipIndex
+        n.pill.uri = "pkg:/images/det_glass.9.png"
+        n.pill.blendColor = "0xB0B0B0FF"
+        n.label.color = "0xE8E8E8FF"
         if m.zone = "chips" and active
+            n.pill.uri = "pkg:/images/det_focus.9.png"
             n.pill.blendColor = "0xFFFFFFFF"
-            n.label.color = "0x0C0C0FFF"
-        else if active
-            n.pill.blendColor = ac
             n.label.color = "0xFFFFFFFF"
-        else
-            n.pill.blendColor = "0xFFFFFF22"
-            n.label.color = "0xFFFFFFFF"
+        else if active and i <> 0
+            n.pill.blendColor = "0xFFFFFFFF"
         end if
     end for
     if m.chipNodes.Count() > 0
         c = m.chipNodes[m.chipIndex]
         shift = 0
-        if c.x + c.w > 800 then shift = c.x + c.w - 800
+        if c.x + c.w > 640 then shift = c.x + c.w - 640
         m.chipsGroup.translation = [-shift, 0]
     end if
     if m.zone = "close"
+        m.closePill.uri = "pkg:/images/det_focus.9.png"
         m.closePill.blendColor = "0xFFFFFFFF"
-        m.closeLabel.color = "0x0C0C0FFF"
+        m.closeLabel.color = "0xFFFFFFFF"
     else
-        m.closePill.blendColor = "0xFFFFFF22"
+        m.closePill.uri = "pkg:/images/det_glass.9.png"
+        m.closePill.blendColor = "0xB0B0B0FF"
         m.closeLabel.color = "0xFFFFFFFF"
     end if
 end sub

@@ -328,6 +328,7 @@ sub Sheet_PaintSlot(n as object, active as boolean)
         if n.icon <> invalid and n.icon.visible then n.icon.blendColor = "0xF2F2F2FF"
         return
     end if
+    if active then n.hl.uri = "pkg:/images/kb_focus.9.png" else n.hl.uri = "pkg:/images/row.9.png"
     if m.cards
         if active
             n.hl.blendColor = "0xFFFFFFFF"

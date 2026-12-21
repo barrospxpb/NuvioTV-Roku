@@ -38,11 +38,15 @@ sub init()
     m.retryTimer = m.top.findNode("retryTimer")
     m.retryTimer.observeField("fire", "onRetryTimer")
     Iptv_FontSizes(m.top, { topTitle: 36, topGroup: 30, clock: 26, topStatus: 24, chLine: 25, liveText: 20, infoTitle: 50, infoLine: 25, infoDesc: 24, previewHint: 24, dayLabel: 26, status: 30, ovGroup: 32, ovHint: 22, gpTitle: 32, gpHint: 22 })
-    m.topTitle.text = L("TV en vivo")
+    m.topTitle.visible = false
+    m.topGroup.visible = false
+    m.previewLogo = m.top.findNode("previewLogo")
+    m.previewHint.observeField("visible", "Live_PaintHint")
+    m.previewHint.observeField("text", "Live_PaintHint")
+    m.previewLogo.observeField("loadStatus", "Live_PaintHint")
     m.liveText.text = L("EN VIVO")
     m.previewHint.text = L("La vista previa empieza al quedarte en un canal.")
-    m.accent = "0x7C4DFFFF"
-    if m.global.hasField("accent") then m.accent = m.global.accent
+    m.accent = "0xFFFFFFFF"
     m.win = 7200
     m.all = []
     m.view = []
@@ -289,7 +293,7 @@ sub Live_Load(force as boolean)
     m.loading = true
     m.loadedPid = Live_ExpectedPid()
     m.liveDiag = invalid
-    m.status.text = L("Cargando canales...") + " · T02"
+    m.status.text = L("Cargando canales...")
     m.status.visible = true
     if m.loadTask <> invalid
         m.loadTask.unobserveField("channels")
@@ -319,6 +323,14 @@ sub onChannels(event as object)
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     if Str_Of(task.params.pid) <> Live_ExpectedPid() then return
     r = task.channels
+    refresh = Bool_Of(r.refresh, false) and m.loaded
+    ' Com um canal ou painel aberto, a lista nova fica guardada para a proxima abertura.
+    if refresh and (m.mode <> "guide" or m.zone <> "grid") then return
+    keepKey = ""
+    if refresh
+        c = Live_Chan(m.sel)
+        if c <> invalid then keepKey = c.k
+    end if
     m.liveDiag = r.liveDiag
     m.loading = false
     m.loaded = true
@@ -331,7 +343,25 @@ sub onChannels(event as object)
     m.epgLoading = true
     m.epgReady = false
     m.epgText = ""
+    if Bool_Of(r.refreshing, false) then m.epgText = L("Cargando canales...")
     m.epgAt = Live_Now()
+    if refresh
+        ' Atualizacao em segundo plano: nao tira a pessoa do lugar.
+        offset = m.sel - m.top0
+        Live_BuildGroups()
+        Live_ApplyGroup(false)
+        for i = 0 to m.view.Count() - 1
+            if m.all[m.view[i]].k = keepKey
+                m.sel = i
+                m.top0 = i - offset
+                exit for
+            end if
+        end for
+        Live_ClampTop()
+        Live_Render()
+        m.top.event = { action: "channels" }
+        return
+    end if
     Live_BuildGroups()
     m.groupIdx = Groups_Initial()
     Live_ApplyGroup(true)
@@ -405,8 +435,11 @@ sub Live_ClockText()
     else if m.epgLoading
         m.topStatus.text = L("Cargando guía...")
     else
-        m.topStatus.text = "T02"
-        if type(m.liveDiag) = "roAssociativeArray" then m.topStatus.text = "T02 · " + ToInt(m.liveDiag.channels, 0).ToStr() + " · Add-ons: " + ToInt(m.liveDiag.addons, 0).ToStr()
+        total = m.all.Count()
+        if type(m.view) = "roArray" then total = m.view.Count()
+        line = total.ToStr() + " " + LCase(L("Canales"))
+        if Live_GroupName() <> "" then line = Live_GroupName() + " · " + line
+        m.topStatus.text = line
     end if
     m.clock.text = Fmt_Clock(Live_LocalNow())
 end sub
@@ -554,13 +587,13 @@ sub Live_BuildRows()
         ring.translation = [-5, -5]
         ring.width = m.cw + 10
         ring.height = m.rowH + 10
-        ring.blendColor = "0xE53935FF"
+        ring.blendColor = "0xFFFFFFFF"
         ring.visible = false
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/card.9.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.width = m.cw
         bg.height = m.rowH
-        bg.blendColor = "0x16161BFF"
+        bg.blendColor = "0x686868FF"
         num = g.createChild("Label")
         num.translation = [m.colNum, 0]
         num.width = 52
@@ -593,7 +626,7 @@ sub Live_BuildRows()
         star.width = 18
         star.height = 18
         star.uri = "pkg:/images/ic_star.png"
-        star.blendColor = "0xFFC94DFF"
+        star.blendColor = "0xDDDDDDFF"
         cellsG = g.createChild("Group")
         cellsG.translation = [m.gx0 - 160, 0]
         m.rowNodes.Push({ g: g, ring: ring, bg: bg, logo: logo, num: num, name: name, star: star, cellsG: cellsG, cells: [] })
@@ -605,7 +638,7 @@ function Live_CellNode(row as object, idx as integer) as object
     while row.cells.Count() <= idx
         g = row.cellsG.createChild("Group")
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/card.9.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.height = m.rowH
         title = g.createChild("Label")
         title.maxLines = 1
@@ -681,10 +714,10 @@ sub Live_Render()
             row.star.visible = m.favs.DoesExist(c.k)
             row.ring.visible = c.k = m.playingKey and Bool_Of(m.prefs.markPlaying, true)
             if focusedRow
-                row.bg.blendColor = "0x2C2C36FF"
+                row.bg.blendColor = "0xA0A0A0FF"
                 row.name.color = "0xFFFFFFFF"
             else
-                row.bg.blendColor = "0x16161BFF"
+                row.bg.blendColor = "0x686868FF"
                 row.name.color = "0xD6D6E0FF"
             end if
             cells = Live_Cells(c)
@@ -712,7 +745,13 @@ sub Live_Render()
                 node.title.visible = showText
                 node.tm.visible = showText and showTimes and w > 120
                 if cell.gap
-                    if type(Live_Progs(c)) = "roArray" then node.title.text = L("Sin información") else node.title.text = Live_Name(c)
+                    if type(Live_Progs(c)) = "roArray"
+                        node.title.text = L("Sin información")
+                    else if focusedRow
+                        node.title.text = L("Sin guía de programación")
+                    else
+                        node.title.text = ""
+                    end if
                     node.tm.text = ""
                     node.title.translation = [16, 0]
                     node.title.height = m.rowH
@@ -725,20 +764,23 @@ sub Live_Render()
                 if i = fi
                     node.bell.blendColor = "0x111114FF"
                 else
-                    node.bell.blendColor = "0xFFC94DFF"
+                    node.bell.blendColor = "0xDDDDDDFF"
                 end if
                 if i = fi
-                    node.bg.blendColor = "0xF2F2F7FF"
+                    node.bg.uri = "pkg:/images/kb_focus.9.png"
+                    node.bg.blendColor = "0xFFFFFFFF"
                     node.title.color = "0x111114FF"
-                    node.tm.color = "0x3A3A44FF"
+                    node.tm.color = "0x303030FF"
                 else if not cell.gap and cell.a <= now and cell.b > now
-                    node.bg.blendColor = "0x24242DFF"
+                    node.bg.uri = "pkg:/images/det_glass.9.png"
+                    node.bg.blendColor = "0x949494FF"
                     node.title.color = "0xFFFFFFFF"
-                    node.tm.color = "0xA9A9B8FF"
+                    node.tm.color = "0xC4C4C4FF"
                 else
-                    node.bg.blendColor = "0x18181EFF"
+                    node.bg.uri = "pkg:/images/det_glass.9.png"
+                    node.bg.blendColor = "0x646464FF"
                     node.title.color = "0xC9C9D6FF"
-                    node.tm.color = "0x80808EFF"
+                    node.tm.color = "0xBBBBBBFF"
                 end if
             end for
             for i = cells.Count() to row.cells.Count() - 1
@@ -762,13 +804,29 @@ sub Live_Render()
     Live_RenderInfo()
 end sub
 
+function Live_GroupName() as string
+    if type(m.groups) <> "roArray" or m.groups.Count() <= m.groupIdx then return ""
+    return Str_Of(m.groups[m.groupIdx].label)
+end function
+
 sub Live_RenderTop()
-    gl = ""
-    if m.groups.Count() > m.groupIdx then gl = Str_Of(m.groups[m.groupIdx].label)
-    tw = m.topTitle.boundingRect().width
-    if tw < 40 then tw = 210
-    m.topGroup.translation = [160 + tw + 18, 26]
-    if gl <> "" then m.topGroup.text = "·   " + gl else m.topGroup.text = ""
+    Live_ClockText()
+end sub
+
+' Logo do canal acima do texto, no quadro preto da previa.
+sub Live_PaintHint()
+    if m.previewLogo = invalid then return
+    show = m.previewHint.visible and m.previewLogo.uri <> "" and m.previewLogo.loadStatus = "ready"
+    m.previewLogo.visible = show
+    if show
+        m.previewHint.translation = [1318, 262]
+        m.previewHint.height = 90
+        m.previewHint.vertAlign = "top"
+    else
+        m.previewHint.translation = [1318, 112]
+        m.previewHint.height = 280
+        m.previewHint.vertAlign = "center"
+    end if
 end sub
 
 sub Live_RenderTimes()
@@ -781,12 +839,12 @@ sub Live_RenderTimes()
             lb.width = 300
             lb.vertAlign = "center"
             Iptv_SetFont(lb, 24, true)
-            lb.color = "0xA9A9B8FF"
+            lb.color = "0xC4C4C4FF"
             tick = m.times.createChild("Rectangle")
             tick.translation = [m.gx0 + Int(k * 1800 * m.pps), 448]
             tick.width = 2
             tick.height = 28
-            tick.color = "0x34343FFF"
+            tick.color = "0x555555FF"
             m.timeLabels.Push(lb)
         end for
     end if
@@ -809,6 +867,8 @@ end function
 
 sub Live_RenderInfo()
     c = Live_Chan(m.sel)
+    m.headPanel.visible = c <> invalid
+    m.artBg.visible = c <> invalid
     if c = invalid
         m.infoTitle.text = ""
         m.infoLine.text = ""
@@ -816,6 +876,7 @@ sub Live_RenderInfo()
         m.chLine.text = ""
         m.artLogo.uri = ""
         m.artImg.uri = ""
+        m.previewLogo.uri = ""
         m.liveBadge.visible = false
         m.liveText.visible = false
         m.infoTrack.visible = false
@@ -842,7 +903,7 @@ sub Live_RenderInfo()
         m.infoTitle.text = name
         isLive = cell <> invalid and cell.a <= now and cell.b > now
         m.infoLine.text = ""
-        if type(Live_Progs(c)) = "roArray" then m.infoDesc.text = L("Sin información del programa.") else m.infoDesc.text = L("Este canal no tiene guía.")
+        if type(Live_Progs(c)) = "roArray" then m.infoDesc.text = L("Sin información del programa.") else m.infoDesc.text = L("Sin guía de programación")
         m.infoTrack.visible = false
         m.infoBar.visible = false
     else
@@ -874,6 +935,8 @@ sub Live_RenderInfo()
         end if
     end if
     if icon <> "" and m.artBad.DoesExist(icon) then icon = ""
+    if m.previewLogo.uri <> Str_Of(c.l) then m.previewLogo.uri = Str_Of(c.l)
+    Live_PaintHint()
     m.artLogo.uri = Str_Of(c.l)
     if icon <> ""
         m.artEpg = fromEpg

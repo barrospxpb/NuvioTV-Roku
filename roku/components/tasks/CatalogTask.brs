@@ -92,7 +92,7 @@ sub execute()
     visible = []
     urls = []
     for each c in ordered
-        if not c.hidden and not Bool_Of(c.needsExtra, false)
+        if not c.hidden and not Bool_Of(c.needsExtra, false) and not Home_IsLive(c.kind)
             visible.Push(c)
             urls.Push(Addon_ResourceUrl(c.base, "catalog", c.kind, c.id))
         end if
@@ -165,6 +165,12 @@ sub execute()
     m.top.catalogs = ordered
     m.top.content = root
 end sub
+
+' Build 119: live channels stay on the Live page and never become Home rows.
+function Home_IsLive(kind as dynamic) as boolean
+    k = LCase(Str_Of(kind))
+    return k = "tv" or k = "channel" or k = "channels" or k = "live" or k = "iptv"
+end function
 
 function Home_SlimCatalogs(list as dynamic) as dynamic
     if type(list) <> "roArray" then return list
@@ -263,8 +269,72 @@ sub Home_Early(stalled as boolean)
     if rows.Count() = 0 then return
     m.shownPrefix = prefix
     m.lastShown = m.clock.TotalMilliseconds()
-    m.top.early = Home_Build(rows, m.prefs, false)
+    m.top.early = Home_Build(rows, m.prefs, true)
 end sub
+
+' Build 123: clean Home row titles. Emoji are removed by their UTF-8 bytes, because the
+' character codes Roku reports for them are not reliable. Flags stay for Str_Glyphs.
+' Build 124: the Christmas tree is drawn by InterDisplay-Bold in place of U+00A4
+' (ferramentas/arvore-na-fonte.js). Returns the bytes the tree emoji takes at i, or 0.
+function Home_TreeSize(src as object, i as integer) as integer
+    n = src.Count()
+    if i + 4 <= n and src[i] = 240 and src[i + 1] = 159
+        if src[i + 2] = 142 and src[i + 3] = 132 then return 4
+        if src[i + 2] = 140 and src[i + 3] = 178 then return 4
+    end if
+    ' The same emoji when the JSON parser leaves it as two separate halves.
+    if i + 6 <= n and src[i] = 237 and src[i + 1] = 160 and src[i + 2] = 188 and src[i + 3] = 237
+        if src[i + 4] = 190 and src[i + 5] = 132 then return 6
+        if src[i + 4] = 188 and src[i + 5] = 178 then return 6
+    end if
+    return 0
+end function
+
+function Home_CleanTitle(text as string) as string
+    text = CreateObject("roRegex", ":(christmas_tree|evergreen_tree):", "i").ReplaceAll(text, Chr(164))
+    text = CreateObject("roRegex", ":[a-z0-9_+\-]{2,}:", "i").ReplaceAll(text, " ")
+    src = CreateObject("roByteArray")
+    src.FromAsciiString(text)
+    out = CreateObject("roByteArray")
+    n = src.Count()
+    i = 0
+    while i < n
+        b = src[i]
+        size = 1
+        if b >= 240
+            size = 4
+        else if b >= 224
+            size = 3
+        else if b >= 192
+            size = 2
+        end if
+        keep = i + size <= n
+        tree = Home_TreeSize(src, i)
+        if tree > 0
+            size = tree
+            keep = false
+            out.Push(194)
+            out.Push(164)
+        end if
+        if keep and size = 4
+            keep = b = 240 and src[i + 1] = 159 and src[i + 2] = 135
+        else if keep and size = 3
+            ' Symbols and dingbats, joiners, variation selectors and split surrogates.
+            if b = 226 and src[i + 1] >= 134 then keep = false
+            if b = 226 and src[i + 1] = 128 and src[i + 2] >= 139 and src[i + 2] <= 143 then keep = false
+            if b = 239 and src[i + 1] = 184 and src[i + 2] <= 143 then keep = false
+            if b = 237 and src[i + 1] >= 160 then keep = false
+        end if
+        if keep
+            for j = i to i + size - 1
+                out.Push(src[j])
+            end for
+        end if
+        i = i + size
+    end while
+    text = Str_Glyphs(out.ToAsciiString())
+    return CreateObject("roRegex", "\s{2,}", "").ReplaceAll(text, " ").Trim()
+end function
 
 function Home_Build(rows as object, prefs as object, withCollections as boolean) as object
     root = CreateObject("roSGNode", "ContentNode")
@@ -282,11 +352,25 @@ function Home_Build(rows as object, prefs as object, withCollections as boolean)
             catsByKey[Str_Of(c.key)] = c
         end for
     end if
+    ' The type (Movies, Series) is added only when two rows would have the same name.
+    sameName = {}
     for each r in rows
-        if type(r) = "roAssociativeArray" and type(r.items) = "roArray" and r.items.Count() > 0 and not hidden.DoesExist(Str_Of(r.key))
+        if type(r) = "roAssociativeArray" and type(r.items) = "roArray" and r.items.Count() > 0 and not hidden.DoesExist(Str_Of(r.key)) and not Home_IsLive(r.kind)
+            nameKey = LCase(Home_CleanTitle(Str_Of(r.name)))
+            sameName[nameKey] = ToInt(sameName[nameKey], 0) + 1
+        end if
+    end for
+    for each r in rows
+        if type(r) = "roAssociativeArray" and type(r.items) = "roArray" and r.items.Count() > 0 and not hidden.DoesExist(Str_Of(r.key)) and not Home_IsLive(r.kind)
             row = root.createChild("ContentNode")
-            row.title = Str_Glyphs(Str_Of(r.name)).Trim() + "  ·  " + TypePlural(Str_Of(r.kind))
-            if type(prefs.titles) = "roAssociativeArray" and IsStr(prefs.titles[r.key]) then row.title = Str_Glyphs(prefs.titles[r.key]).Trim()
+            rowName = Home_CleanTitle(Str_Of(r.name))
+            if rowName = ""
+                rowName = TypePlural(Str_Of(r.kind))
+            else if ToInt(sameName[LCase(rowName)], 0) > 1
+                rowName = rowName + "  ·  " + TypePlural(Str_Of(r.kind))
+            end if
+            row.title = rowName
+            if type(prefs.titles) = "roAssociativeArray" and IsStr(prefs.titles[r.key]) then row.title = Home_CleanTitle(prefs.titles[r.key])
             row.addFields({ key: Str_Of(r.key), shape: Str_Of(r.shape) })
             cat = catsByKey[Str_Of(r.key)]
             topTen = Home_IsTopTen(row.title) or Home_IsTopTen(Str_Of(r.name))
@@ -322,6 +406,9 @@ end function
 
 function Home_ReadCache(addons as object) as dynamic
     if addons.Count() = 0 then return invalid
+    fs = CreateObject("roFileSystem")
+    if fs = invalid then return invalid
+    if not fs.Exists(m.cachePath) then return invalid
     text = ReadAsciiFile(m.cachePath)
     if text = "" then return invalid
     cache = ParseJson(text)
@@ -401,7 +488,11 @@ end function
 
 sub Collections_Rows(root as object, prefs as object)
     cols = St_ReadFile("collections_" + St_ActiveProfile().id)
-    if type(cols) <> "roArray" or cols.Count() = 0 then return
+    if type(cols) <> "roArray"
+        print "[Diag Home] collections file missing"
+        return
+    end if
+    if cols.Count() = 0 then return
     hidden = prefs.hidden
     if type(hidden) <> "roAssociativeArray" then hidden = {}
     for each col in cols
@@ -493,6 +584,7 @@ sub Folder_Execute()
     for each src in f.sources
         if type(src) = "roAssociativeArray"
             provider = LCase(Str_Of(src.provider))
+            print "[Folder] source provider="; provider; " type="; Str_Of(src["type"]); Str_Of(src.mediaType); " catalog="; Str_Of(src.catalogId); " genre="; Str_Of(src.genre); " tmdb="; Str_Of(src.tmdbSourceType); " key="; tmdbKey <> ""
             if provider = "" or provider = "addon"
                 base = St_NormalizeUrl(Str_Of(src.base))
                 if base = ""
@@ -502,7 +594,8 @@ sub Folder_Execute()
                 end if
                 if base = "" then Folder_Fail(L("Addon no instalado: ") + Str_Of(src.addonId), -1)
                 if base <> "" and Str_Of(src["type"]) <> "" and Str_Of(src.catalogId) <> ""
-                    path = "/catalog/" + Str_Of(src["type"]).EncodeUriComponent() + "/" + Str_Of(src.catalogId).EncodeUriComponent()
+                    kinds = Folder_Kinds(Str_Of(src["type"]), Str_Of(src.catalogId))
+                    path = "/" + Str_Of(src.catalogId).EncodeUriComponent()
                     extras = []
                     genre = Str_Of(src.genre)
                     filter = Str_Of(src.filter)
@@ -510,11 +603,14 @@ sub Folder_Execute()
                     if genre <> "" then extras.Push(filter.EncodeUriComponent() + "=" + genre.EncodeUriComponent())
                     if ToInt(f.pageSkip, 0) > 0 then extras.Push("skip=" + ToInt(f.pageSkip, 0).ToStr())
                     if extras.Count() > 0 then path = path + "/" + extras.Join("&")
-                    url = Addon_Url(base, path + ".json")
-                    urls.Push(url)
+                    tries = []
+                    for each k in kinds
+                        tries.Push({ kind: k, url: Addon_Url(base, "/catalog/" + k.EncodeUriComponent() + path + ".json") })
+                    end for
+                    urls.Push(tries[0].url)
                     title = Str_Of(src.title)
                     if title = "" then title = TypePlural(src["type"])
-                    infos.Push({ title: title, kind: src["type"], provider: "addon" })
+                    infos.Push({ title: title, kind: tries[0].kind, provider: "addon", tries: tries })
                 end if
             else if provider = "tmdb" and tmdbKey <> ""
                 if UCase(Str_Of(src.tmdbSourceType)) = "PERSON" and Str_Any(src.tmdbId) = "" and Str_Of(src.personName) <> ""
@@ -523,9 +619,13 @@ sub Folder_Execute()
                 end if
                 job = Folder_TmdbUrl(src, tmdbKey, lang)
                 if job <> invalid
+                    job.onlyKind = Str_Of(src.onlyKind)
                     urls.Push(job.url)
                     infos.Push(job)
                 end if
+            else if provider = "tmdb"
+                ' Sem chave do TMDB a fonte nao carrega: avisa em vez de mostrar a pasta vazia.
+                Folder_Fail(L("Clave de TMDB") + ": " + L("Falta"), -1)
             else if provider = "trakt"
                 req = Folder_TraktRequest(src, "")
                 if req = invalid
@@ -537,6 +637,8 @@ sub Folder_Execute()
             else if provider = "mdblist" and Mdb_Ready(integ)
                 infos.Push({ title: Str_Of(src.title), provider: "mdblist", src: src })
                 urls.Push("")
+            else if provider = "mdblist"
+                Folder_Fail("MDBList", -1)
             end if
         end if
     end for
@@ -563,6 +665,7 @@ sub Folder_Execute()
                 codes[index[j]] = fetched.codes[j]
             end for
         end if
+        Folder_Retry(infos, results, codes)
         for i = 0 to infos.Count() - 1
             info = infos[i]
             metas = invalid
@@ -571,6 +674,8 @@ sub Folder_Execute()
                 if type(data) = "roAssociativeArray" and type(data.metas) = "roArray"
                     metas = data.metas
                     if grid and f.sources.Count() = 1 then m.top.folderCount = metas.Count()
+                else if codes[i] <> 200
+                    Folder_Fail(Str_Of(info.title), codes[i])
                 end if
             else if info.provider = "tmdb"
                 metas = Folder_TmdbMetas(results[i], info)
@@ -580,6 +685,9 @@ sub Folder_Execute()
             else if info.provider = "mdblist"
                 metas = Folder_MdbMetas(info.src, integ)
             end if
+            found = 0
+            if type(metas) = "roArray" then found = metas.Count()
+            print "[Folder] result "; i; " provider="; info.provider; " type="; Str_Of(info.kind); " code="; codes[i]; " items="; found
             groups = [{ title: Str_Of(info.title), metas: metas }]
             if (Str_Of(info.mode) = "person" or Str_Of(info.mode) = "director") and type(metas) = "roArray"
                 movies = []
@@ -588,6 +696,8 @@ sub Folder_Execute()
                     if mt["type"] = "series" then shows.Push(mt) else movies.Push(mt)
                 end for
                 groups = [{ title: L("Películas"), metas: movies }, { title: L("Series"), metas: shows }]
+                if Str_Of(info.onlyKind) = "movie" then groups = [groups[0]]
+                if Str_Of(info.onlyKind) = "series" then groups = [groups[1]]
             end if
             for each grp in groups
                 metas = grp.metas
@@ -628,6 +738,50 @@ sub Folder_Execute()
     m.top.content = root
 end sub
 
+
+' Tipos a pedir ao addon, em ordem. O Tomato (AIOMetadata) deixa trocar o tipo exibido
+' ("filmes" no lugar de "movie") e responde lista vazia quando recebe o tipo trocado.
+function Folder_Kinds(kind as string, catalogId as string) as object
+    low = LCase(kind)
+    if low = "movie" or low = "series" or low = "tv" or low = "channel" then return [kind]
+    id = LCase(catalogId)
+    if Instr(1, id, ".movie.") > 0 or Right(id, 6) = "_movie" then return ["movie", kind]
+    if Instr(1, id, ".series.") > 0 or Instr(1, id, ".tv.") > 0 or Right(id, 7) = "_series" then return ["series", kind]
+    return [kind, "movie", "series"]
+end function
+
+' Fonte de addon que veio vazia: tenta o proximo tipo da lista.
+sub Folder_Retry(infos as object, results as object, codes as object)
+    for turn = 1 to 2
+        urls = []
+        index = []
+        for i = 0 to infos.Count() - 1
+            tries = infos[i].tries
+            if type(tries) = "roArray" and turn < tries.Count() and not Folder_HasMetas(results[i])
+                urls.Push(tries[turn].url)
+                index.Push(i)
+            end if
+        end for
+        if urls.Count() = 0 then return
+        fetched = Http_FetchHook(urls, 30000, 0, 8, invalid)
+        for j = 0 to index.Count() - 1
+            i = index[j]
+            found = Folder_HasMetas(fetched.data[j])
+            print "[Folder] retry "; i; " type="; infos[i].tries[turn].kind; " code="; fetched.codes[j]; " found="; found
+            if found
+                results[i] = fetched.data[j]
+                codes[i] = fetched.codes[j]
+                infos[i].kind = infos[i].tries[turn].kind
+            end if
+        end for
+    end for
+end sub
+
+function Folder_HasMetas(data as dynamic) as boolean
+    if type(data) <> "roAssociativeArray" then return false
+    if type(data.metas) <> "roArray" then return false
+    return data.metas.Count() > 0
+end function
 
 function Folder_TmdbUrl(src as object, key as string, lang as string) as dynamic
     api = "https://api.themoviedb.org/3"

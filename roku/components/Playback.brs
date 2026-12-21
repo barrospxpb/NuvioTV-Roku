@@ -484,7 +484,8 @@ sub Org_Open(index as integer)
         sources.Push({ provider: "tmdb", tmdbSourceType: "COMPANY", tmdbId: id, mediaType: "TV", title: L("Series") })
     end if
     closeDetails(false)
-    Folder_Load(name, { title: name, sources: sources })
+    hideExpanded()
+    Folder_Open(name, { title: name, sources: sources })
 end sub
 
 sub Related_Open(action as string)
@@ -514,7 +515,12 @@ sub Cast_Open(index as integer)
         return
     end if
     closeDetails(false)
-    Folder_Load(name, { title: name, sources: [{ provider: "tmdb", tmdbSourceType: "PERSON", tmdbId: Str_Any(person.id), personName: name, title: L("Películas y series") }] })
+    hideExpanded()
+    pid = Str_Any(person.id)
+    Folder_Open(name, { title: name, sources: [
+        { provider: "tmdb", tmdbSourceType: "PERSON", tmdbId: pid, personName: name, onlyKind: "movie", title: L("Películas") }
+        { provider: "tmdb", tmdbSourceType: "PERSON", tmdbId: pid, personName: name, onlyKind: "series", title: L("Series") }
+    ] })
 end sub
 
 sub openEpisodes()
@@ -566,13 +572,42 @@ end function
 sub playMain()
     pick = m.ctx.cwPick
     m.ctx.cwPick = invalid
-    if type(pick) = "roAssociativeArray" and isSeries() and not m.ctx.fromStart
-        if Bool_Of(pick.nextUp, false)
-            m.ctx.fromStart = true
-        else if ToInt(pick.at, 0) > 0
-            m.ctx.cwAt = ToInt(pick.at, 0)
+    if type(pick) = "roAssociativeArray" and Str_Of(pick.videoId) <> ""
+        if Bool_Of(pick.nextUp, false) then m.ctx.fromStart = true
+        m.ctx.cwAt = 0
+        if not m.ctx.fromStart then m.ctx.cwAt = ToInt(pick.at, 0)
+        print "[Resume] selected saved="; m.ctx.cwAt; " restart="; m.ctx.fromStart
+        ids = Str_Of(pick.alt).Split("|")
+        if LCase(m.ctx.kind) = "movie"
+            ids.Push(m.ctx.metaId)
+            ids.Push(m.ctx.imdb)
+            if m.ctx.meta <> invalid then ids.Push(Str_Of(m.ctx.meta.defaultVideoId))
+            setVideo(Str_Of(pick.videoId), ids)
+            m.ctx.episodeLabel = ""
+            m.ctx.epSeason = -1
+            m.ctx.epEpisode = -1
+            fetchStreams()
+            return
         end if
-        pickEpisodeById(pick.videoId)
+        if isSeries()
+            for each season in m.ctx.seasons
+                for each v in season.episodes
+                    sameEpisode = ToInt(pick.season, -1) >= 0 and ToInt(pick.episode, -1) > 0 and ToInt(v.season, -2) = ToInt(pick.season, -1) and ToInt(v.episode, -2) = ToInt(pick.episode, -1)
+                    if v.id = pick.videoId or sameEpisode
+                        m.ctx.cwAliases = ids
+                        m.ctx.cwAliases.Push(Str_Of(pick.videoId))
+                        pickEpisodeVideo(season, v)
+                        return
+                    end if
+                end for
+            end for
+        end if
+        m.ctx.episodeLabel = Str_Of(pick.label)
+        m.ctx.epSeason = ToInt(pick.season, -1)
+        m.ctx.epEpisode = ToInt(pick.episode, -1)
+        if m.ctx.imdb <> "" and m.ctx.epSeason >= 0 and m.ctx.epEpisode > 0 then ids.Push(m.ctx.imdb + ":" + m.ctx.epSeason.ToStr() + ":" + m.ctx.epEpisode.ToStr())
+        setVideo(Str_Of(pick.videoId), ids)
+        fetchStreams()
         return
     end if
     if isSeries()
@@ -619,6 +654,8 @@ sub pickEpisodeVideo(season as object, v as object)
     m.ctx.epSeason = s
     m.ctx.epEpisode = e
     if m.ctx.imdb <> "" and s >= 0 and e >= 0 then ids.Push(m.ctx.imdb + ":" + s.ToStr() + ":" + e.ToStr())
+    if type(m.ctx.cwAliases) = "roArray" then ids.Append(m.ctx.cwAliases)
+    m.ctx.cwAliases = invalid
     setVideo(v.id, ids)
     fetchStreams()
 end sub
@@ -643,6 +680,12 @@ sub setVideo(primary as string, ids as object)
     for each id in ids
         all.Push(id)
     end for
+    if Str_Of(m.ctx.videoId) <> "" and m.ctx.videoId <> primary
+        m.ctx.cwAt = 0
+        m.ctx.startAt = 0
+        m.ctx.resumeMode = ""
+        print "[Resume] video changed; cleared previous start position"
+    end if
     m.ctx.videoId = primary
     m.ctx.videoIds = Addon_UniqueIds(all)
 end sub
@@ -737,32 +780,42 @@ sub fetchStreams()
     m.ctx.waitingSubs = false
     m.ctx.pool = []
     m.ctx.streams = []
+    m.ctx.sourceKeys = {}
+    m.ctx.sourceKeySerial = 0
     m.ctx.loading = true
     m.ctx.decided = false
     m.ctx.reused = invalid
+    m.ctx.reusedPlay = false
+    m.ctx.lazySources = false
+    m.ctx.refreshPanelOnDone = false
+    m.ctx.failedReuseUrl = ""
     m.ctx.timerFired = false
+    m.ctx.autoLate = false
     m.ctx.skipped = 0
     m.ctx.auto = autoplayOptions()
+    m.ctx.manualSource = not m.ctx.auto.active
+    m.ctx.loaderPrepared = false
+    if m.ctx.auto.active then print "[Auto] search mode="; m.ctx.auto.mode
+    m.diagClock = CreateObject("roTimespan")
+    print "[Diag 0.0s] play pressed id="; Str_Of(m.ctx.metaId); " video="; Str_Of(m.ctx.videoId)
+    Diag_Options(m.ctx.auto)
+    ' One-shot override: only the primary Continue Watching action.
+    m.ctx.cwAuto = false
+    if Bool_Of(m.ctx.auto.resumeDirect, false)
+        m.ctx.startAt = Playback_ResumePosition()
+        print "[Resume] direct search position="; m.ctx.startAt
+    end if
     m.ctx.failovers = 0
+    m.ctx.pageSkips = 0
     m.ctx.tried = {}
     m.autoTimer.control = "stop"
-    pre = m.prefetch
-    m.prefetch = invalid
-    if pre <> invalid and pre.videoId = m.ctx.videoId and pre.task <> invalid
-        m.streamTask = pre.task
-        m.streamTask.observeField("batch", "onStreamBatch")
-        m.streamTask.observeField("streams", "onStreamsLoaded")
-        m.ctx.preDone = pre.task.streams <> invalid
-    else
+    cached = reusableLink()
+    m.ctx.lazySources = cached <> invalid and Bool_Of(m.ctx.auto.resumeDirect, false)
+    if m.ctx.lazySources
+        m.streamTask = invalid
         m.ctx.preDone = false
-        m.streamTask = CreateObject("roSGNode", "StreamTask")
-        m.streamTask.manifests = m.manifests
-        m.streamTask.kind = m.ctx.kind
-        m.streamTask.videoIds = ids
-        m.streamTask.title = Str_Of(m.ctx.title)
-        m.streamTask.observeField("batch", "onStreamBatch")
-        m.streamTask.observeField("streams", "onStreamsLoaded")
-        m.streamTask.control = "RUN"
+    else
+        Streams_StartLookup(ids)
     end if
     m.subtitleTask = CreateObject("roSGNode", "SubtitleTask")
     m.subtitleTask.manifests = m.manifests
@@ -772,12 +825,13 @@ sub fetchStreams()
     m.subtitleTask.observeField("subs", "onSubsLoaded")
     m.subtitleTask.control = "RUN"
 
-    cached = reusableLink()
+    m.ctx.forceManual = false
     if cached <> invalid
         m.ctx.decided = true
         m.ctx.reused = cached
         m.ctx.reusedPlay = true
         m.ctx.streams = [cached]
+        print "[Resume] using saved link"
         playStream(0, 0)
         return
     end if
@@ -802,6 +856,39 @@ sub fetchStreams()
     openStreams()
 end sub
 
+sub Streams_StartLookup(ids as object)
+    pre = m.prefetch
+    m.prefetch = invalid
+    if pre <> invalid and pre.videoId = m.ctx.videoId and pre.task <> invalid
+        m.streamTask = pre.task
+        m.streamTask.observeField("batch", "onStreamBatch")
+        m.streamTask.observeField("streams", "onStreamsLoaded")
+        m.ctx.preDone = pre.task.streams <> invalid
+    else
+        m.ctx.preDone = false
+        m.streamTask = CreateObject("roSGNode", "StreamTask")
+        m.streamTask.manifests = m.manifests
+        m.streamTask.kind = m.ctx.kind
+        m.streamTask.videoIds = ids
+        m.streamTask.title = Str_Of(m.ctx.title)
+        m.streamTask.observeField("batch", "onStreamBatch")
+        m.streamTask.observeField("streams", "onStreamsLoaded")
+        m.streamTask.control = "RUN"
+    end if
+end sub
+
+sub Streams_StartDeferred()
+    if not Bool_Of(m.ctx.lazySources, false) then return
+    m.ctx.lazySources = false
+    ids = m.ctx.videoIds
+    if type(ids) <> "roArray" or ids.Count() = 0 then ids = [m.ctx.videoId]
+    Streams_StartLookup(ids)
+    if Bool_Of(m.ctx.preDone, false)
+        m.ctx.preDone = false
+        Streams_Done(m.streamTask)
+    end if
+end sub
+
 function autoplayOptions() as object
     mode = Str_Of(St_Pref("autoplayMode"))
     binge = ""
@@ -810,33 +897,94 @@ function autoplayOptions() as object
         saved = St_Link("b:" + m.ctx.metaId, 0)
         if saved <> invalid then binge = Str_Of(saved.binge)
     end if
-    if m.ctx.nextAuto and mode = "manual" then mode = "first"
+    if mode = "manual" or mode = "" or mode = "first" then mode = "quality"
     if Bool_Of(m.ctx.forceManual, false)
         mode = "manual"
         binge = ""
     end if
+    ' Build 120: a 4K-only filter never matches on a Roku without 4K, so ask for 1080p.
+    ' The saved preference is not changed (it syncs to the account and other devices).
+    regex = Str_Of(St_Pref("autoplayRegex"))
+    hdSwap = mode = "regex" and Autoplay_Only4K(regex) and not Device_Can4K()
+    if hdSwap then regex = "(1080p|full\s*hd)"
     timeout = ToInt(St_Pref("autoplayTimeout"), 3)
+    resumeDirect = Bool_Of(m.ctx.cwAuto, false) and not Bool_Of(m.ctx.forceManual, false)
+    preferred = invalid
+    if resumeDirect then preferred = Resume_PreferredSource()
     return {
+        resumeDirect: resumeDirect
+        preferred: preferred
         mode: mode
         file: Str_Of(m.ctx.partyFile)
-        regex: Str_Of(St_Pref("autoplayRegex"))
+        regex: regex
+        hdSwap: hdSwap
         scope: Str_Of(St_Pref("autoplayScope"))
         addons: St_Pref("autoplayAddons")
         binge: binge
         noFallback: binge <> "" and m.ctx.nextAuto and not Bool_Of(St_Pref("bingeFallback"), true)
         timeout: timeout
-        active: mode <> "manual" or binge <> ""
+        active: resumeDirect or mode <> "manual" or binge <> ""
     }
 end function
 
+function Autoplay_Only4K(pattern as string) as boolean
+    p = LCase(pattern.Trim())
+    return p = "(2160p|4k|remux)" or p = "(2160p|4k)" or p = "2160p" or p = "4k"
+end function
+
+function Resume_PreferredSource() as dynamic
+    ' Read the per-profile history once; reuse identity, never a stale URL.
+    links = St_Links()
+    for each id in m.ctx.videoIds
+        saved = links["v:" + Str_Of(id)]
+        if type(saved) = "roAssociativeArray"
+            if type(saved.stream) = "roAssociativeArray" then return saved.stream
+        end if
+    end for
+    return invalid
+end function
+
+function Resume_AutoPick(final as boolean) as integer
+    streams = m.ctx.streams
+    if type(streams) <> "roArray" or streams.Count() = 0 then return -1
+    preferred = m.ctx.auto.preferred
+    eligible = []
+    indices = []
+    for i = 0 to streams.Count() - 1
+        s = streams[i]
+        if Str_Of(s.url) <> Str_Of(m.ctx.failedReuseUrl) and not Source_IsDead(s) and not Stream_Unplayable(s) and not Audio_Unplayable(s)
+            eligible.Push(s)
+            indices.Push(i)
+            if type(preferred) = "roAssociativeArray"
+                sameAddon = Str_Of(s.addon) <> "" and Str_Of(s.addon) = Str_Of(preferred.addon)
+                sameUrl = Str_Of(s.url) <> "" and Str_Of(s.url) = Str_Of(preferred.url)
+                sameDescription = Str_Of(s.desc) <> "" and Str_Of(s.desc) = Str_Of(preferred.desc) and Str_Of(s.name) = Str_Of(preferred.name)
+                sameFile = Str_Of(preferred.filename) = "" or Str_Of(s.filename) = Str_Of(preferred.filename)
+                if sameAddon and (sameUrl or (sameDescription and sameFile))
+                    print "[Resume] matched previous source"
+                    return i
+                end if
+            end if
+        end if
+    end for
+    if type(preferred) = "roAssociativeArray" and not final then return -1
+    if eligible.Count() = 0 then return -1
+    index = Autoplay_Pick(eligible, m.ctx.auto)
+    if index < 0 then index = Autoplay_Pick(eligible, { mode: "first", scope: "", file: "", binge: "" })
+    if index < 0 then return -1
+    print "[Resume] automatic fresh source"
+    return indices[index]
+end function
+
 function reusableLink() as dynamic
-    if m.ctx.nextAuto or Bool_Of(m.ctx.forceManual, false) then return invalid
-    if not Bool_Of(St_Pref("reuseLink"), false) and not Bool_Of(m.ctx.direct, false) then return invalid
+    if m.ctx.nextAuto or Bool_Of(m.ctx.forceManual, false) or Bool_Of(m.ctx.cloud, false) then return invalid
+    if not Bool_Of(St_Pref("reuseLink"), false) then return invalid
     hours = ToInt(St_Pref("reuseHours"), 24)
     if hours < 1 then hours = 24
     saved = St_Link("v:" + m.ctx.videoId, hours * 3600)
     if saved = invalid or type(saved.stream) <> "roAssociativeArray" then return invalid
     if Str_Of(saved.stream.url) = "" then return invalid
+    if Stream_Unplayable(saved.stream) or Audio_Unplayable(saved.stream) then return invalid
     return saved.stream
 end function
 
@@ -845,6 +993,7 @@ sub onSubsLoaded(event as object)
     if m.subtitleTask = invalid or not task.isSameNode(m.subtitleTask) then return
     m.subtitleTask = invalid
     subs = task.subs
+    print "[Diag "; Diag_T(); "] subtitles ready"
     if subs <> invalid then m.ctx.subs = subs
     if m.player.visible then m.player.extraSubs = currentExternalSubs()
     if Bool_Of(m.ctx.waitingSubs, false)
@@ -875,6 +1024,16 @@ sub mergeStreams(incoming as object)
     end for
 end sub
 
+function Streams_WithoutFailedReuse(pool as object) as object
+    failedUrl = Str_Of(m.ctx.failedReuseUrl)
+    if failedUrl = "" then return Streams_AudioOrder(pool)
+    filtered = []
+    for each item in pool
+        if Str_Of(item.url) <> failedUrl then filtered.Push(item)
+    end for
+    return Streams_AudioOrder(filtered)
+end function
+
 sub syncStreams()
     if m.ctx.reused <> invalid
         found = -1
@@ -890,7 +1049,7 @@ sub syncStreams()
         m.ctx.streams = Streams_AudioOrder(list)
         m.ctx.reused = invalid
     else
-        m.ctx.streams = Streams_AudioOrder(m.ctx.pool)
+        m.ctx.streams = Streams_WithoutFailedReuse(m.ctx.pool)
     end if
     playing = Str_Of(m.ctx.playingUrl)
     if playing <> ""
@@ -900,7 +1059,6 @@ sub syncStreams()
     end if
     if m.player.visible
         m.player.sources = sourceLabels()
-    m.player.sourceCards = sourceCards()
         m.player.sourceCards = sourceCards()
         m.player.sourceIndex = ToInt(m.ctx.sourceIndex, 0)
     end if
@@ -915,18 +1073,38 @@ sub onStreamBatch(event as object)
     if m.streamTask = invalid or not task.isSameNode(m.streamTask) then return
     b = task.batch
     if b = invalid then return
+    Diag_Batch(b)
     mergeStreams(b.streams)
     syncStreams()
     Subs_FromPool()
     if not m.ctx.decided and m.ctx.auto.active
         if m.ctx.auto.timeout = 0 or m.ctx.timerFired then tryAutoPick(false)
+        if not m.ctx.decided and m.ctx.autoLate then Auto_PickLate()
     end if
 end sub
 
 sub onAutoTimer()
     if m.ctx.decided or not m.ctx.loading then return
+    if Bool_Of(m.ctx.timerFired, false)
+        m.ctx.autoLate = true
+        Auto_PickLate()
+        return
+    end if
     m.ctx.timerFired = true
     tryAutoPick(false)
+    if m.ctx.decided or not Bool_Of(m.ctx.auto.hdSwap, false) or Bool_Of(m.ctx.auto.resumeDirect, false) then return
+    ' Build 120: wait for 1080p up to 10 s in total, then take the best that arrived.
+    remaining = 10 - m.ctx.auto.timeout
+    if remaining < 1 then remaining = 1
+    m.autoTimer.duration = remaining
+    m.autoTimer.control = "start"
+end sub
+
+' Only settles when something playable exists; otherwise the search goes on as before.
+sub Auto_PickLate()
+    if Autoplay_Pick(m.ctx.streams, m.ctx.auto, true) < 0 then return
+    print "[Diag "; Diag_T(); "] 1080p wait expired"
+    tryAutoPick(true)
 end sub
 
 sub onStreamsLoaded(event as object)
@@ -944,6 +1122,10 @@ sub Streams_Done(task as object)
     syncStreams()
     Subs_FromPool()
     if m.streamsOpen then m.streamsScreen.note = noStreamsText()
+    if Bool_Of(m.ctx.refreshPanelOnDone, false)
+        m.ctx.refreshPanelOnDone = false
+        if m.player.visible then m.player.sourceRefresh = true
+    end if
     if not m.ctx.decided and m.ctx.auto.active then tryAutoPick(true)
 end sub
 
@@ -953,9 +1135,104 @@ function noStreamsText() as string
     return text
 end function
 
+' Build 128: back to the source list after a source that cannot open.
+sub Source_GiveUp(code as string)
+    if Source_WaitMore() then return
+    m.ctx.decided = true
+    m.autoTimer.control = "stop"
+    closePlayer(false)
+    if type(m.ctx.streams) = "roArray" and m.ctx.streams.Count() > 0
+        openStreams()
+        Toast_Show(L("Este enlace no funcionó en Roku.") + " " + L("Elige otra fuente."))
+    else
+        showMessage(L("No se pudo reproducir"), playbackFailureText(code))
+    end if
+end sub
+
+' Other addons are still answering: keep the loading screen and choose when they arrive.
+function Source_WaitMore() as boolean
+    if Bool_Of(m.ctx.manualSource, false) or not Bool_Of(m.ctx.loading, false) then return false
+    if not m.player.visible or not Bool_Of(m.ctx.auto.active, false) then return false
+    print "[Diag "; Diag_T(); "] waiting for the other addons"
+    m.player.attemptArmed = false
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    m.playerVideo.control = "stop"
+    m.ctx.decided = false
+    m.ctx.timerFired = true
+    Load_Status(L("Buscando fuentes..."))
+    return true
+end function
+
+sub Skip_Begin(code as integer)
+    m.player.attemptArmed = false
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    m.playerVideo.control = "stop"
+    if m.skipTimer = invalid
+        m.skipTimer = CreateObject("roSGNode", "Timer")
+        m.skipTimer.repeat = false
+        m.skipTimer.duration = 1
+        m.skipTimer.observeField("fire", "onSkipTimer")
+    end if
+    m.skipCode = code
+    m.skipTimer.control = "stop"
+    m.skipTimer.control = "start"
+end sub
+
+sub onSkipTimer()
+    if m.ctx = invalid or not m.player.visible or not m.player.active or m.player.attemptArmed then return
+    if Failover_Next(0, true, true) then return
+    Source_GiveUp(m.skipCode.ToStr())
+end sub
+
+' Build 126: sources that never started are skipped for 10 minutes, only in this session and
+' only by the automatic choice. They stay in the list for a manual pick.
+function Source_DeadKey(s as object) as string
+    return Str_Of(s.addon) + "|" + Str_Of(s.name) + "|" + Str_Of(s.desc) + "|" + Str_Of(s.filename)
+end function
+
+sub Source_MarkDead()
+    s = m.ctx.playingStream
+    if type(s) <> "roAssociativeArray" then return
+    if m.deadSources = invalid then m.deadSources = {}
+    m.deadSources[Str_Of(m.ctx.videoId) + "|" + Source_DeadKey(s)] = CreateObject("roTimespan")
+    print "[Diag "; Diag_T(); "] source did not start, skipping it for now: "; Str_Of(s.addon)
+end sub
+
+function Source_IsDead(s as object) as boolean
+    if m.deadSources = invalid then return false
+    at = m.deadSources[Str_Of(m.ctx.videoId) + "|" + Source_DeadKey(s)]
+    return at <> invalid and at.TotalSeconds() < 600
+end function
+
+function Auto_PickAlive(final as boolean) as integer
+    streams = m.ctx.streams
+    if type(streams) <> "roArray" then return -1
+    alive = []
+    map = []
+    for i = 0 to streams.Count() - 1
+        if not Source_IsDead(streams[i])
+            alive.Push(streams[i])
+            map.Push(i)
+        end if
+    end for
+    if alive.Count() = streams.Count() then return Autoplay_Pick(streams, m.ctx.auto, final)
+    pick = Autoplay_Pick(alive, m.ctx.auto, final)
+    if pick >= 0 then return map[pick]
+    if not final then return -1
+    return Autoplay_Pick(streams, m.ctx.auto, final)
+end function
+
 sub tryAutoPick(final as boolean)
-    index = Autoplay_Pick(m.ctx.streams, m.ctx.auto)
+    if Bool_Of(m.ctx.auto.resumeDirect, false)
+        index = Resume_AutoPick(final)
+    else
+        index = Auto_PickAlive(final)
+    end if
     if index >= 0
+        print "[Auto] selected index="; index; " final="; final
+        print "[Diag "; Diag_T(); "] sources so far="; m.ctx.streams.Count()
+        Diag_Stream("auto pick", m.ctx.streams[index])
+        Diag_Filter(m.ctx.streams[index])
         Load_Status(L("Eligiendo fuente..."))
         m.ctx.decided = true
         m.ctx.reusedPlay = false
@@ -974,6 +1251,8 @@ sub tryAutoPick(final as boolean)
         showMessage(L("Sin enlaces"), noStreamsText())
         return
     end if
+    if Bool_Of(m.ctx.auto.resumeDirect, false) then print "[Resume] no eligible automatic source; manual fallback"
+    print "[Auto] no eligible source; manual fallback"
     if m.player.visible then closePlayer(false)
     openStreams()
 end sub
@@ -997,7 +1276,7 @@ sub openStreams()
     else
         code = m.ctx.metaLine
     end if
-    resume = St_ResumeFor(m.ctx.videoId)
+    resume = Playback_ResumePosition()
     resumeText = ""
     if resume > 0 then resumeText = Fmt_Time(resume)
     place = Str_Of(St_Pref("badgePlace"))
@@ -1029,11 +1308,18 @@ sub onStreamsEvent()
     if kind = "back"
         closeStreams(true)
     else if kind = "play"
+        if not m.streamsOpen or m.player.visible then return
+        index = Manual_SourceIndex(ev)
+        if index < 0 then return
         m.ctx.decided = true
+        m.autoTimer.control = "stop"
         m.ctx.reusedPlay = false
         m.ctx.failovers = 0
         m.ctx.tried = {}
-        playStream(ToInt(ev.index, -1), 0)
+        m.ctx.manualSource = true
+        print "[Sources] manual selected index="; index; " count="; m.ctx.streams.Count()
+        Diag_Stream("manual pick", m.ctx.streams[index])
+        playStream(index, 0)
     else if kind = "refresh"
         m.ctx.forceManual = true
         m.ctx.refreshing = true
@@ -1054,7 +1340,14 @@ function sourceCards() as object
         if name = "" then name = Str_Of(item.label)
         badges = []
         if type(item.badges) = "roArray" then badges = item.badges
-        out.Push({ addon: Str_Of(item.addon), name: Left(name, 90), desc: Left(desc, 140), badges: badges })
+        if type(m.ctx.sourceKeys) <> "roAssociativeArray" then m.ctx.sourceKeys = {}
+        key = Str_Of(item.url)
+        if key = "" then key = Str_Of(item.name) + "|" + Str_Of(item.desc) + "|" + Str_Of(item.addon)
+        if not m.ctx.sourceKeys.DoesExist(key)
+            m.ctx.sourceKeySerial = ToInt(m.ctx.sourceKeySerial, 0) + 1
+            m.ctx.sourceKeys[key] = m.ctx.sourceKeySerial.ToStr()
+        end if
+        out.Push({ addon: Stream_DisplayName(item), name: Left(name, 90), desc: Left(desc, 140), badges: badges, sourceKey: m.ctx.sourceKeys[key] })
     end for
     return out
 end function
@@ -1062,7 +1355,7 @@ end function
 function sourceLabels() as object
     labels = []
     for each item in m.ctx.streams
-        label = Str_Of(item.addon)
+        label = Stream_DisplayName(item)
         first = Str_OneLine(item.name)
         if first <> "" and first <> label then label = label + "  ·  " + first
         detail = Str_FirstLine(item.desc)
@@ -1071,6 +1364,41 @@ function sourceLabels() as object
         labels.Push(Left(label, 110))
     end for
     return labels
+end function
+
+function Manual_SourceIndex(ev as object) as integer
+    if type(m.ctx.streams) <> "roArray" or type(ev.selection) <> "roAssociativeArray" then return -1
+    wanted = ev.selection
+    for each index in [ToInt(ev.index, -1)]
+        if index >= 0 and index < m.ctx.streams.Count()
+            s = m.ctx.streams[index]
+            if Manual_SourceMatches(s, wanted) then return index
+        end if
+    end for
+    for i = 0 to m.ctx.streams.Count() - 1
+        if Manual_SourceMatches(m.ctx.streams[i], wanted) then return i
+    end for
+    print "[Sources] selection changed while loading; select again"
+    return -1
+end function
+
+function Manual_SourceMatches(s as object, wanted as object) as boolean
+    return Str_Of(s.url) = Str_Of(wanted.url) and Str_Of(s.addon) = Str_Of(wanted.addon) and Str_Of(s.name) = Str_Of(wanted.name) and Str_Of(s.desc) = Str_Of(wanted.desc) and Str_Of(s.filename) = Str_Of(wanted.filename)
+end function
+
+function Playback_ResumePosition() as integer
+    if Bool_Of(m.ctx.fromStart, false) then return 0
+    at = ToInt(m.ctx.cwAt, 0)
+    if at > 0 then return at
+    at = St_ResumeFor(m.ctx.videoId)
+    if at > 0 then return at
+    if type(m.ctx.videoIds) = "roArray"
+        for each id in m.ctx.videoIds
+            at = St_ResumeFor(id)
+            if at > 0 then return at
+        end for
+    end if
+    return 0
 end function
 
 sub playStream(index as integer, startAt as integer)
@@ -1090,12 +1418,23 @@ sub playStream(index as integer, startAt as integer)
     m.ctx.retriedDrop = false
     m.ctx.resumeMode = ""
     resume = startAt
-    if resume = 0 and ToInt(m.ctx.cwAt, 0) > 0 then resume = ToInt(m.ctx.cwAt, 0)
-    m.ctx.cwAt = 0
-    if resume = 0 and not m.ctx.fromStart then resume = St_ResumeFor(m.ctx.videoId)
+    if resume = 0 then resume = Playback_ResumePosition()
     m.ctx.startAt = resume
     m.lastSaved = resume
-    showPlayer(index)
+    if Bool_Of(m.ctx.loaderPrepared, false) and m.player.visible
+        m.ctx.loaderPrepared = false
+        m.player.sources = sourceLabels()
+        m.player.sourceCards = sourceCards()
+        m.player.sourceIndex = index
+        refreshResume()
+        info = m.player.info
+        if type(info) = "roAssociativeArray"
+            info.badges = Player_Badges()
+            m.player.sourceBadges = info.badges
+        end if
+    else
+        showPlayer(index)
+    end if
     if type(s.debrid) = "roAssociativeArray"
         m.ctx.attempts = []
         m.probeTask = CreateObject("roSGNode", "ProbeTask")
@@ -1142,7 +1481,38 @@ sub onProbeResult(event as object)
     if s = invalid or not m.player.visible then return
     r = task.result
     src = s.url
+    print "[Diag "; Diag_T(); "] link checked"
+    if r <> invalid then print "[Diag "; Diag_T(); "] link code="; Str_Any(r.code); " type="; Str_Any(r["type"]); " fmt="; Str_Any(r.fmt); " size="; Str_Any(r.size)
+    ' Build 127: the server did not answer the link check, so opening it would only wait again.
+    ' Build 128: the same for a link that returns a web page.
+    isPage = r <> invalid and Bool_Of(r.page, false)
+    if r <> invalid and (isPage or Bool_Of(r.silent, false)) and not Bool_Of(m.ctx.manualSource, false)
+        if isPage then print "[Diag "; Diag_T(); "] link is a web page, not a video"
+        Source_MarkDead()
+        if Bool_Of(m.ctx.reusedPlay, false)
+            fallbackFromReuse()
+            return
+        end if
+        if isPage
+            ' This check is quick, so up to 6 of these do not use up the normal source changes.
+            used = ToInt(m.ctx.failovers, 0)
+            skips = ToInt(m.ctx.pageSkips, 0)
+            if skips < 6
+                m.ctx.pageSkips = skips + 1
+                m.ctx.failovers = 0
+            end if
+            moved = Failover_Next(0, true, true)
+            if skips < 6 then m.ctx.failovers = used
+            if not moved then Source_GiveUp("-3")
+            return
+        end if
+        if Failover_Next(0, true, true) then return
+    end if
     if r <> invalid and Bool_Of(r.failed, false)
+        if Bool_Of(m.ctx.reusedPlay, false)
+            fallbackFromReuse()
+            return
+        end if
         if not nextAttempt(0) then Play_Fail(0, Str_Of(r.error), type(s.debrid) = "roAssociativeArray")
         return
     end if
@@ -1308,8 +1678,11 @@ end function
 
 sub Play_Begin()
     if ToInt(m.ctx.attempt, 0) = 0 and m.ctx.playingStream <> invalid then m.ctx.attempts = Fmt_Prefer(m.ctx.attempts, Str_Of(m.ctx.playingStream.url))
-    if m.subtitleTask <> invalid and not Bool_Of(m.ctx.subsWaited, false)
+    ' Build 134: with subtitles off (the default) the video does not wait for them. The search goes on
+    ' and onSubsLoaded hands the list to the player, so they can still be turned on by hand.
+    if m.subtitleTask <> invalid and not Bool_Of(m.ctx.subsWaited, false) and Bool_Of(St_Pref("captions"), false)
         m.ctx.waitingSubs = true
+        print "[Diag "; Diag_T(); "] waiting for subtitles"
         m.subsWait.control = "stop"
         m.subsWait.control = "start"
         return
@@ -1322,11 +1695,18 @@ sub onSubsWait()
     m.ctx.subsWaited = true
     if Bool_Of(m.ctx.waitingSubs, false)
         m.ctx.waitingSubs = false
+        print "[Diag "; Diag_T(); "] subtitles wait expired"
         if m.player.visible then launchAttempt()
     end if
 end sub
 
 sub showPlayer(index as integer)
+    ' Disarm the previous attempt before changing the title or stopping its Video node.
+    m.player.attemptArmed = false
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    if m.skipTimer <> invalid then m.skipTimer.control = "stop"
+    m.probeTask = invalid
+    if m.player.visible then m.playerVideo.control = "stop"
     Poster_Stop()
     metaLine = m.ctx.metaLine
     title = m.ctx.title
@@ -1347,6 +1727,7 @@ sub showPlayer(index as integer)
         isSeries: isSeries()
         audioLang: Str_Of(St_Pref("audioLang"))
         audioLang2: Str_Of(St_Pref("audioLang2"))
+        captionsEnabled: Bool_Of(St_Pref("captions"), false)
         subLang: Str_Of(St_Pref("subLang"))
         subLang2: Str_Of(St_Pref("subLang2"))
         forcedSubs: Bool_Of(St_Pref("forcedSubs"), false)
@@ -1376,8 +1757,6 @@ sub showPlayer(index as integer)
     m.player.sources = sourceLabels()
     m.player.sourceCards = sourceCards()
     m.player.sourceIndex = index
-    video = m.playerVideo
-    if m.player.visible then video.control = "stop"
     m.scrobbleState = ""
     m.list.visible = false
     m.player.visible = true
@@ -1479,6 +1858,7 @@ function subtitleTracks() as object
 end function
 
 sub launchAttempt()
+    if m.ctx = invalid or not m.player.visible or not m.player.active then return
     s = m.ctx.playingStream
     if s = invalid then return
     attempts = m.ctx.attempts
@@ -1501,13 +1881,24 @@ sub launchAttempt()
     if resume > 0 and Str_Of(m.ctx.resumeMode) = "" then content.PlayStart = resume
     if type(m.ctx.tsAudio) = "roArray" then Dbg_Log("launch " + Left(attempt.url, 48) + " fmt=" + Str_Of(attempt.fmt) + " start=" + resume.ToStr() + " mode=" + Str_Of(m.ctx.resumeMode))
     video = m.playerVideo
+    m.player.attemptArmed = false
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
     video.control = "stop"
     video.EnableCookies()
     video.SetCertificatesFile("common:/certs/ca-bundle.crt")
     video.InitClientCertificates()
     video.content = content
-    video.control = "play"
+    m.player.attemptSerial = m.player.attemptSerial + 1
     m.ctx.launchedAt = CreateObject("roTimespan")
+    m.ctx.attemptPlayed = false
+    m.ctx.activeVideoId = Str_Of(m.ctx.videoId)
+    m.ctx.activeMetaId = Str_Of(m.ctx.metaId)
+    print "[Player] start attempt="; m.player.attemptSerial; " format="; Str_Of(attempt.fmt); " resume="; resume
+    m.diagPlayed = false
+    m.diagRebuffers = 0
+    print "[Diag "; Diag_T(); "] opening attempt="; m.player.attemptSerial
+    m.player.attemptArmed = true
+    video.control = "play"
     if m.stallTimer = invalid
         m.stallTimer = CreateObject("roSGNode", "Timer")
         m.stallTimer.repeat = false
@@ -1515,6 +1906,8 @@ sub launchAttempt()
     end if
     m.stallTimer.duration = 20
     if Bool_Of(St_Pref("sourceFailover"), false) then m.stallTimer.duration = 14
+    ' Build 126: sources that work leave this state in under 4 s.
+    if not Bool_Of(m.ctx.manualSource, false) then m.stallTimer.duration = 10
     m.stallTimer.control = "stop"
     m.stallTimer.control = "start"
     m.ctx.stallChecks = 0
@@ -1627,7 +2020,7 @@ sub rememberStream()
     m.ctx.savedLink = true
     Fmt_Remember(Str_Of(s.url))
     if s.url <> ""
-        St_SaveLink("v:" + m.ctx.videoId, { stream: { url: s.url, headers: s.headers, name: s.name, desc: s.desc, addon: s.addon, logo: s.logo, binge: s.binge, chips: s.chips, badges: [], label: s.label, order: -1, debrid: s.debrid } })
+        St_SaveLink("v:" + m.ctx.videoId, { stream: { url: s.url, headers: s.headers, name: s.name, desc: s.desc, filename: s.filename, addon: s.addon, logo: s.logo, binge: s.binge, chips: s.chips, badges: [], label: s.label, order: -1, debrid: s.debrid } })
     end if
     if Str_Of(s.binge) <> "" and isSeries() then St_SaveLink("b:" + m.ctx.metaId, { binge: s.binge })
 end sub
@@ -1648,9 +2041,18 @@ sub onPlayerEvent()
 end sub
 
 sub Player_Event()
+    if m.ctx = invalid or not m.player.visible or not m.player.active then return
     ev = m.player.event
     if ev = invalid then return
     kind = Str_Of(ev.type)
+    if kind = "finished" or kind = "error"
+        if not m.player.attemptArmed then return
+        serial = ToInt(ev.attemptSerial, -1)
+        if serial <> m.player.attemptSerial or serial = ToInt(m.ctx.handledAttempt, -1) then return
+        if m.playerVideo.state <> kind then return
+        m.ctx.handledAttempt = serial
+        print "[Player] terminal attempt="; serial; " state="; kind; " code="; Str_Any(m.playerVideo.errorCode); " position="; Int(m.playerVideo.position); " duration="; Int(m.playerVideo.duration)
+    end if
     if kind = "close"
         closePlayer(true)
     else if kind = "crash"
@@ -1662,8 +2064,17 @@ sub Player_Event()
         Party_Menu()
     else if kind = "switch"
         Switch_Attempt(ToInt(ev.position, 0))
+    else if kind = "sourcesRequest"
+        if Bool_Of(m.ctx.lazySources, false)
+            m.ctx.refreshPanelOnDone = true
+            Streams_StartDeferred()
+        end if
     else if kind = "source"
         saveProgress()
+        m.ctx.reusedPlay = false
+        m.ctx.manualSource = true
+        m.ctx.failovers = 0
+        m.ctx.tried = {}
         playStream(ToInt(ev.index, 0), ToInt(ev.position, 0))
     else if kind = "nextAuto"
         Next_Auto()
@@ -1710,7 +2121,10 @@ sub Player_Event()
         launchAttempt()
     else if kind = "tsAudio"
         Ts_SwitchAudio(ToInt(ev.index, -1), ToInt(ev.position, 0))
+    else if kind = "subPreference"
+        Player_SaveCaptionPreference(Bool_Of(ev.enabled, false), Str_Of(ev.language))
     else if kind = "subsReload"
+        Player_SaveCaptionPreference(true, Str_Of(ev.language))
         reloadWithSubtitle(Str_Of(ev.url), ToInt(ev.position, 0))
     else if kind = "subError"
         Toast_Show(Str_Of(ev.message))
@@ -1754,7 +2168,25 @@ sub Player_Event()
         end if
     else if kind = "error"
         position = Int(m.playerVideo.position)
-        if Alt_Restore(ToInt(m.ctx.startAt, 0))
+        if not Bool_Of(m.ctx.attemptPlayed, false) then position = 0
+        nativeCode = ToInt(m.playerVideo.errorCode, 0)
+        if position < 10 and not Bool_Of(m.ctx.attemptPlayed, false) and Bool_Of(m.ctx.reusedPlay, false)
+            fallbackFromReuse(nativeCode = -3 or nativeCode = -5)
+        else if nativeCode = -1 and position < 10 and not Bool_Of(m.ctx.attemptPlayed, false)
+            Player_HttpStartupFailure(position)
+        else if (nativeCode = -3 or nativeCode = -5) and position < 10 and not Bool_Of(m.ctx.attemptPlayed, false)
+            ' Avoid rapid restarts of the native Video node after startup errors.
+            ' -5 is a media-format error; do not report it as a network outage.
+            if not Bool_Of(m.ctx.manualSource, false)
+                ' Build 128: automatic choice goes on to another source, after a short pause.
+                print "[Player] native startup error "; nativeCode; "; trying another source"
+                Source_MarkDead()
+                Skip_Begin(nativeCode)
+                return
+            end if
+            print "[Player] native startup error "; nativeCode; "; returning to source selection"
+            Source_GiveUp(nativeCode.ToStr())
+        else if Alt_Restore(ToInt(m.ctx.startAt, 0))
         else if position < 10 and Bool_Of(m.ctx.reusedPlay, false)
             fallbackFromReuse()
         else if Ts_Retry(position)
@@ -1943,14 +2375,20 @@ sub playNext(nxt as object)
 end sub
 
 sub onPlayerVideoState()
-    if not m.player.visible then return
+    if not m.player.visible or not m.player.active or not m.player.attemptArmed then return
     state = m.playerVideo.state
+    if state = "playing" or state = "paused"
+        if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    end if
+    if state = "playing" then print "[Player] playing attempt="; m.player.attemptSerial; " position="; Int(m.playerVideo.position); " duration="; Int(m.playerVideo.duration)
+    Diag_State(state)
     if m.ctx <> invalid and type(m.ctx.tsAudio) = "roArray"
         msg = "video " + state + " pos=" + Int(m.playerVideo.position).ToStr() + " attempt=" + ToInt(m.ctx.attempt, 0).ToStr()
         if state = "error" then msg = msg + " code=" + Str_Any(m.playerVideo.errorCode) + " " + Str_Of(m.playerVideo.errorMsg) + " " + Str_Of(m.playerVideo.errorStr)
         Dbg_Log(msg)
     end if
     if state = "playing"
+        m.ctx.attemptPlayed = true
         rememberStream()
         m.ctx.reusedPlay = false
         m.ctx.altFrom = invalid
@@ -1982,12 +2420,17 @@ sub scrobble(action as string)
 end sub
 
 sub onPlayerPosition()
-    if not m.player.visible then return
+    if not m.player.visible or not m.player.active or not m.player.attemptArmed then return
     current = Int(m.playerVideo.position)
     if Abs(current - m.lastSaved) >= 10 then saveProgress()
 end sub
 
 sub saveProgress()
+    if m.ctx = invalid then return
+    if m.ctx.activeVideoId <> invalid and Str_Of(m.ctx.activeVideoId) <> Str_Of(m.ctx.videoId) then return
+    if m.ctx.activeMetaId <> invalid and Str_Of(m.ctx.activeMetaId) <> Str_Of(m.ctx.metaId) then return
+    ' Build 126: before the first image, the position may be the previous title's.
+    if not Bool_Of(m.ctx.attemptPlayed, false) then return
     video = m.playerVideo
     current = Int(video.position)
     total = Int(video.duration)
@@ -2005,9 +2448,12 @@ sub saveProgress()
         NextUp_Save()
         return
     end if
+    if Bool_Of(m.ctx.direct, false) then m.ctx.cwAt = current
     St_SaveProgress({
         metaId: m.ctx.metaId
         videoId: m.ctx.videoId
+        season: ToInt(m.ctx.epSeason, -1)
+        ep: ToInt(m.ctx.epEpisode, -1)
         kind: m.ctx.kind
         title: m.ctx.title
         poster: m.ctx.poster
@@ -2084,16 +2530,34 @@ function NextUp_Pick() as dynamic
     return invalid
 end function
 
-sub fallbackFromReuse()
+sub fallbackFromReuse(manualOnly = false as boolean)
+    print "[Resume] saved link failed; requesting fresh sources"
+    m.ctx.failedReuseUrl = Str_Of(m.ctx.playingUrl)
+    St_ForgetLink("v:" + m.ctx.videoId, m.ctx.failedReuseUrl)
     m.ctx.reusedPlay = false
     m.ctx.reused = invalid
     m.ctx.decided = false
-    m.ctx.streams = Streams_AudioOrder(m.ctx.pool)
+    m.ctx.sourceIndex = -1
+    m.ctx.streams = Streams_WithoutFailedReuse(m.ctx.pool)
+    if manualOnly
+        m.ctx.decided = true
+        m.ctx.manualSource = true
+        m.autoTimer.control = "stop"
+        closePlayer(false)
+        openStreams()
+        Streams_StartDeferred()
+        return
+    end if
     if m.ctx.auto.active
+        m.player.attemptArmed = false
+        if m.stallTimer <> invalid then m.stallTimer.control = "stop"
         m.playerVideo.control = "stop"
-        m.player.active = false
-        m.player.visible = false
-        showBusy(L("Buscando enlaces..."))
+        Load_Status(L("Buscando fuentes..."))
+        m.ctx.timerFired = true
+        if Bool_Of(m.ctx.lazySources, false)
+            Streams_StartDeferred()
+            return
+        end if
         if not m.ctx.loading
             tryAutoPick(true)
         else
@@ -2120,6 +2584,28 @@ function progressThumb() as string
 end function
 
 sub closePlayer(save as boolean)
+    ' Build 126: the viewer gave up waiting, so do not offer the same source right away.
+    if m.ctx <> invalid and m.player.attemptArmed and m.ctx.launchedAt <> invalid
+        if not Bool_Of(m.ctx.attemptPlayed, false) and not Bool_Of(m.ctx.manualSource, false) and m.ctx.launchedAt.TotalSeconds() >= 8 then Source_MarkDead()
+    end if
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    if m.subsWait <> invalid then m.subsWait.control = "stop"
+    if m.skipTimer <> invalid then m.skipTimer.control = "stop"
+    m.probeTask = invalid
+    if m.ctx <> invalid
+        m.ctx.waitingSubs = false
+        m.ctx.loaderPrepared = false
+    end if
+    try
+        if save then saveProgress()
+    catch e
+        print "CLOSE SAVE ERROR "; Err_Text(e)
+    end try
+    try
+        if m.scrobbleState <> "" then scrobble("stop")
+    catch e
+        print "CLOSE SCROBBLE ERROR "; Err_Text(e)
+    end try
     try
         Progress_Soon()
         Poster_Check()
@@ -2128,12 +2614,11 @@ sub closePlayer(save as boolean)
             m.partyFollowing = ""
             Party_Status("browsing")
         end if
-        if save then saveProgress()
-        if m.scrobbleState <> "" then scrobble("stop")
     catch e
-        print "CLOSE SAVE ERROR "; Err_Text(e)
+        print "CLOSE CLEANUP ERROR "; Err_Text(e)
     end try
     m.scrobbleState = ""
+    m.player.attemptArmed = false
     m.player.active = false
     m.player.visible = false
     m.player.loadStatus = ""
@@ -2169,6 +2654,9 @@ sub startTrailerLookup(meta as object)
     task = CreateObject("roSGNode", "TrailerTask")
     task.imdb = Str_Of(m.ctx.imdb)
     task.kind = Str_Of(m.ctx.kind)
+    task.title = Str_Of(meta.name)
+    if task.title = "" then task.title = Str_Of(m.ctx.title)
+    task.year = Left(Str_Any(meta.releaseInfo), 4)
     task.localYt = meta.trailerLocal
     task.ytIds = meta.trailerYt
     task.urls = meta.trailerUrls
@@ -2215,11 +2703,14 @@ sub onTrailerEvent()
 end sub
 
 sub onStallTimer()
-    if m.ctx = invalid or not m.player.visible or m.ctx.playingStream = invalid then return
+    if m.ctx = invalid or not m.player.visible or not m.player.active or not m.player.attemptArmed or m.ctx.playingStream = invalid then return
+    ' Build 126: video.position may still belong to the previous title until this one opens,
+    ' which silenced this check. attemptPlayed is reset on every launch.
     video = m.playerVideo
-    if video.position >= 1 then return
+    if Bool_Of(m.ctx.attemptPlayed, false) then return
     state = video.state
-    if state = "error" or state = "finished" then return
+    print "[Diag "; Diag_T(); "] not started yet state="; state; " old pos="; Int(video.position)
+    if state = "playing" or state = "paused" or state = "error" or state = "finished" then return
     if state = "buffering"
         pct = -1
         info = video.bufferingStatus
@@ -2229,9 +2720,19 @@ sub onStallTimer()
         m.ctx.stallPct = pct
         m.ctx.stallChecks = checks + 1
         if moved or checks < 1
+            m.stallTimer.duration = 20
             m.stallTimer.control = "start"
             return
         end if
+    end if
+    Source_MarkDead()
+    if Bool_Of(m.ctx.reusedPlay, false)
+        fallbackFromReuse()
+        return
+    end if
+    ' Automatic choice: another source helps more than the same silent server in other formats.
+    if not Bool_Of(m.ctx.manualSource, false)
+        if Failover_Next(0, true, true) then return
     end if
     if not nextAttempt(0) then Play_Fail(0, playbackFailureText(L("la fuente no empezó a reproducirse")))
 end sub
@@ -2419,8 +2920,35 @@ function Source_Label(s as object) as string
 end function
 
 sub Loader_Begin()
+    m.ctx.startAt = Playback_ResumePosition()
     showPlayer(0)
+    m.ctx.loaderPrepared = not Bool_Of(m.ctx.auto.resumeDirect, false)
     Load_Status(L("Buscando fuentes..."))
+end sub
+
+sub Player_SaveCaptionPreference(enabled as boolean, language = "" as string)
+    if enabled and language <> "" and language <> "und" then St_SetPref("subLang", language)
+    St_SetFlag("captions", enabled)
+    if type(m.prefs) = "roAssociativeArray" then m.prefs.captions = enabled
+    print "[Captions] enabled="; enabled
+end sub
+
+sub Player_HttpStartupFailure(position as integer)
+    ' HTTP response errors are not format detection errors. Do not retry HLS/MKV on the same failed URL.
+    print "[Player] HTTP startup failure; skipping format retries"
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    if not Bool_Of(m.ctx.manualSource, false)
+        if Failover_Next(position, true, true) then return
+    end if
+    m.ctx.decided = true
+    m.autoTimer.control = "stop"
+    closePlayer(false)
+    if type(m.ctx.streams) = "roArray" and m.ctx.streams.Count() > 0
+        openStreams()
+        Toast_Show(L("No se pudo reproducir") + ": " + L("Error en la respuesta HTTP. Elige otra fuente."))
+    else
+        showMessage(L("No se pudo reproducir"), L("Error en la respuesta HTTP. Elige otra fuente."))
+    end if
 end sub
 
 sub Play_Fail(position as integer, text as string, allowDebridSkip = false as boolean)
@@ -2437,24 +2965,27 @@ sub Play_Fail(position as integer, text as string, allowDebridSkip = false as bo
     showMessage(L("No se pudo reproducir"), text)
 end sub
 
-function Failover_Next(position as integer, forceAuto = false as boolean) as boolean
+function Failover_Next(position as integer, forceAuto = false as boolean, strictHttp = false as boolean) as boolean
     autoOn = forceAuto and ( (m.ctx.auto <> invalid and Bool_Of(m.ctx.auto.active, false)) or Bool_Of(m.ctx.nextAuto, false) )
+    if strictHttp and not autoOn then return false
     if not Bool_Of(St_Pref("sourceFailover"), false) and not autoOn then return false
     streams = m.ctx.streams
     if type(streams) <> "roArray" or streams.Count() < 2 then return false
     limit = ToInt(St_Pref("failoverCount"), 2)
     if limit < 1 then limit = 1
+    if strictHttp and limit > 2 then limit = 2
     done = ToInt(m.ctx.failovers, 0)
     if done >= limit then return false
     tried = m.ctx.tried
     if type(tried) <> "roAssociativeArray" then tried = {}
     tried[Str_Of(m.ctx.playingUrl)] = true
+    if Str_Of(m.ctx.failedReuseUrl) <> "" then tried[m.ctx.failedReuseUrl] = true
     m.ctx.tried = tried
-    index = Failover_Pick(streams, tried)
+    index = Failover_Pick(streams, tried, strictHttp)
     if index < 0 then return false
     m.ctx.failovers = done + 1
     status = L("La fuente falló. Probando otra ({n} de {t})...").Replace("{n}", m.ctx.failovers.ToStr()).Replace("{t}", limit.ToStr())
-    start = 0
+    start = ToInt(m.ctx.startAt, 0)
     if position > 10 then start = position
     m.ctx.reusedPlay = false
     label = Source_Label(streams[index])
@@ -2465,12 +2996,12 @@ function Failover_Next(position as integer, forceAuto = false as boolean) as boo
     return true
 end function
 
-function Failover_Pick(streams as object, tried as object) as integer
+function Failover_Pick(streams as object, tried as object, strictHttp = false as boolean) as integer
     pool = []
     map = []
     for i = 0 to streams.Count() - 1
         s = streams[i]
-        if not tried.DoesExist(Str_Of(s.url)) and not Stream_Unplayable(s) and not Audio_Unplayable(s)
+        if not tried.DoesExist(Str_Of(s.url)) and not Source_IsDead(s) and not Stream_Unplayable(s) and not Audio_Unplayable(s)
             pool.Push(s)
             map.Push(i)
         end if
@@ -2478,6 +3009,11 @@ function Failover_Pick(streams as object, tried as object) as integer
     if pool.Count() = 0 then return -1
     opts = m.ctx.auto
     if type(opts) <> "roAssociativeArray" then opts = {}
+    if strictHttp
+        pick = Autoplay_Pick(pool, opts, true)
+        if pick < 0 then return -1
+        return map[pick]
+    end if
     pick = -1
     if Str_Of(opts.mode) = "regex" then pick = Autoplay_Pick(pool, { mode: "regex", regex: opts.regex, addons: opts.addons, scope: "", file: "", binge: "" })
     if pick < 0 then pick = Autoplay_Pick(pool, { mode: "first", addons: opts.addons, scope: "", file: "", binge: "" })
@@ -2485,3 +3021,82 @@ function Failover_Pick(streams as object, tried as object) as integer
     if pick < 0 then return -1
     return map[pick]
 end function
+
+
+' --- Build 112: diagnostic console lines (port 8085). Prints only; no behavior change.
+' Never prints the stream URL, which can carry a debrid key.
+function Diag_T() as string
+    if m.diagClock = invalid then return "--"
+    ms = m.diagClock.TotalMilliseconds()
+    return Int(ms / 1000).ToStr() + "." + Int((ms mod 1000) / 100).ToStr() + "s"
+end function
+
+function Diag_Mbps(bps as integer) as string
+    if bps <= 0 then return "?"
+    tenths = Int(bps / 100000)
+    return Int(tenths / 10).ToStr() + "." + (tenths mod 10).ToStr() + " Mbps"
+end function
+
+sub Diag_Stream(label as string, s as dynamic)
+    if type(s) <> "roAssociativeArray" then return
+    text = Str_OneLine(s.name) + " " + Str_OneLine(s.desc) + " " + Str_Of(s.filename)
+    tiers = ["?", "SD", "720p", "1080p", "1440p", "4K"]
+    q = Autoplay_Quality(s)
+    tier = "?"
+    if q >= 0 and q < tiers.Count() then tier = tiers[q]
+    size = Stream_Size(text, invalid)
+    if size = "" then size = "?"
+    fmt = Stream_Format(Str_Of(s.url))
+    if fmt = "" then fmt = "?"
+    print "[Diag "; Diag_T(); "] "; label; " addon="; Str_Of(s.addon); " quality="; tier; " size="; size; " format="; fmt
+    print "[Diag "; Diag_T(); "] "; label; " name="; Left(Str_OneLine(Str_Of(s.name) + " | " + Str_Of(s.desc)), 160)
+end sub
+
+sub Diag_State(state as string)
+    v = m.playerVideo
+    if v = invalid then return
+    rate = 0
+    measured = 0
+    si = v.streamInfo
+    if type(si) = "roAssociativeArray"
+        rate = ToInt(si.streamBitrate, 0)
+        measured = ToInt(si.measuredBitrate, 0)
+    end if
+    if state = "buffering" and Bool_Of(m.diagPlayed, false)
+        m.diagRebuffers = ToInt(m.diagRebuffers, 0) + 1
+        print "[Diag "; Diag_T(); "] REBUFFER #"; m.diagRebuffers; " pos="; Int(v.position); "s bitrate="; Diag_Mbps(rate); " speed="; Diag_Mbps(measured)
+    else
+        print "[Diag "; Diag_T(); "] state="; state; " pos="; Int(v.position); "s bitrate="; Diag_Mbps(rate); " speed="; Diag_Mbps(measured)
+    end if
+    if state = "playing" then m.diagPlayed = true
+end sub
+
+' Build 118: active quality filter and time of each step. Prints only.
+sub Diag_Options(opts as dynamic)
+    if type(opts) <> "roAssociativeArray" then return
+    names = 0
+    if type(opts.addons) = "roArray" then names = opts.addons.Count()
+    print "[Diag 0.0s] options mode="; Str_Of(opts.mode); " timeout="; ToInt(opts.timeout, 0); " filter="; Str_Of(opts.regex); " hdSwap="; Bool_Of(opts.hdSwap, false); " allowedAddons="; names; " can4k="; Device_Can4K()
+end sub
+
+sub Diag_Batch(b as object)
+    name = "?"
+    count = 0
+    if type(b.streams) = "roArray"
+        count = b.streams.Count()
+        if count > 0 then name = Str_Of(b.streams[0].addon)
+    end if
+    print "[Diag "; Diag_T(); "] addon answered name="; name; " sources="; count; " pending="; ToInt(b.pending, 0)
+end sub
+
+' Tells whether the filter matched the visible text or only the link address.
+' Never prints the address itself.
+sub Diag_Filter(s as dynamic)
+    if type(s) <> "roAssociativeArray" or type(m.ctx.auto) <> "roAssociativeArray" then return
+    pattern = Str_Of(m.ctx.auto.regex).Trim()
+    if Str_Of(m.ctx.auto.mode) <> "regex" or pattern = "" then return
+    re = CreateObject("roRegex", pattern, "i")
+    if re = invalid then return
+    visibleText = [Str_Of(s.addon), Str_OneLine(s.name), Str_OneLine(s.desc), Str_Of(s.filename)].Join(" ")
+    print "[Diag "; Diag_T(); "] filter match text="; re.IsMatch(visibleText); " link="; re.IsMatch(Str_Of(s.url))
+end sub

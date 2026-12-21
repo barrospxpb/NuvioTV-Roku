@@ -19,6 +19,7 @@ sub init()
     m.chipIndex = 0
     m.chips = []
     m.shown = []
+    m.shownSources = []
     m.autoFocus = true
     m.grid.observeField("itemSelected", "onSelect")
     m.logo.observeField("loadStatus", "onLogo")
@@ -43,6 +44,7 @@ sub onInfo()
     m.hint.text = L("Arriba para filtrar por addon.")
     m.grid.content = CreateObject("roSGNode", "ContentNode")
     m.shown = []
+    m.shownSources = []
     buildChips()
     updateStatus()
 end sub
@@ -51,6 +53,12 @@ function Txt(v as dynamic) as string
     if v = invalid then return ""
     if GetInterface(v, "ifString") <> invalid then return v
     return ""
+end function
+
+function streamAddonLabel(stream as object) as string
+    name = Txt(stream.addonDisplay).Trim()
+    if name <> "" then return name
+    return Txt(stream.addon)
 end function
 
 sub onLogo()
@@ -84,7 +92,7 @@ sub buildChips()
     order = []
     seen = {}
     for each st in streamList()
-        name = Txt(st.addon)
+        name = streamAddonLabel(st)
         if name <> "" and not seen.DoesExist(name)
             seen[name] = true
             order.Push(name)
@@ -110,7 +118,7 @@ function makeChip(parent as object, d as object, x as integer) as object
     g = parent.createChild("Group")
     g.translation = [x, 0]
     pill = g.createChild("Poster")
-    pill.uri = "pkg:/images/pill64.9.png"
+    pill.uri = "pkg:/images/det_glass.9.png"
     pill.height = 64
     w = 0
     if Txt(d.icon) <> ""
@@ -142,15 +150,18 @@ function makeChip(parent as object, d as object, x as integer) as object
 end function
 
 sub paintChip(d as object, focused as boolean, selected as boolean)
+    d.pill.uri = "pkg:/images/det_glass.9.png"
     if focused
-        bg = m.top.accent
-        fg = Ui_Ink(bg)
-    else if selected
+        d.pill.uri = "pkg:/images/det_focus.9.png"
         bg = "0xFFFFFFFF"
-        fg = "0x0C0C0FFF"
+        fg = "0xFFFFFFFF"
+    else if selected
+        d.pill.uri = "pkg:/images/pill64.9.png"
+        bg = "0xBFBFBFFF"
+        fg = "0x171717FF"
     else
-        bg = "0x26262BE6"
-        fg = "0xF2F2F2FF"
+        bg = "0xB0B0B0FF"
+        fg = "0xD0D0D0FF"
     end if
     d.pill.blendColor = bg
     if d.text <> invalid then d.text.color = fg
@@ -163,7 +174,8 @@ sub paintChips()
     if m.resumeDef <> invalid then paintChip(m.resumeDef, active and m.zone = "resume", false)
     for i = 0 to m.chips.Count() - 1
         d = m.chips[i]
-        selected = (d.id = "all" and m.filter = "") or (d.id = "addon" and d.value = m.filter)
+        ' All keeps the standard Glass appearance when not focused.
+        selected = d.id = "addon" and d.value = m.filter
         paintChip(d, active and m.zone = "chips" and i = m.chipIndex, selected)
     end for
     shift = 0
@@ -187,14 +199,15 @@ sub buildGrid()
             if not info.showLogo then showLogo = false
         end if
     end if
-    previous = -1
+    previous = invalid
     current = m.grid.itemFocused
-    if current >= 0 and current < m.shown.Count() then previous = m.shown[current]
+    if current >= 0 and current < m.shownSources.Count() then previous = m.shownSources[current]
     root = CreateObject("roSGNode", "ContentNode")
     m.shown = []
+    m.shownSources = []
     for i = 0 to list.Count() - 1
         s = list[i]
-        if m.filter = "" or Txt(s.addon) = m.filter
+        if m.filter = "" or streamAddonLabel(s) = m.filter
             node = root.createChild("ContentNode")
             logo = ""
             if showLogo then logo = Txt(s.logo)
@@ -202,16 +215,23 @@ sub buildGrid()
             if type(chips) <> "roArray" then chips = []
             badges = s.badges
             if type(badges) <> "roArray" then badges = []
-            node.addFields({ sname: Txt(s.name), sdesc: Txt(s.desc), saddon: Txt(s.addon), slogo: logo, chips: chips, badges: badges, place: place })
-            if node.sname = "" then node.sname = Txt(s.addon)
+            node.addFields({ sname: Txt(s.name), sdesc: Txt(s.desc), saddon: streamAddonLabel(s), slogo: logo, chips: chips, badges: badges, place: place })
+            if node.sname = "" then node.sname = streamAddonLabel(s)
             m.shown.Push(i)
+            m.shownSources.Push({ url: Txt(s.url), addon: Txt(s.addon), name: Txt(s.name), desc: Txt(s.desc), filename: Txt(s.filename) })
         end if
     end for
     m.grid.content = root
     target = 0
-    for j = 0 to m.shown.Count() - 1
-        if m.shown[j] = previous then target = j
-    end for
+    if previous <> invalid
+        for j = 0 to m.shownSources.Count() - 1
+            s = m.shownSources[j]
+            if s.url = previous.url and s.addon = previous.addon and s.name = previous.name and s.desc = previous.desc and s.filename = previous.filename
+                target = j
+                exit for
+            end if
+        end for
+    end if
     if m.shown.Count() > 0 then m.grid.jumpToItem = target
     if m.shown.Count() > 0 and m.autoFocus and m.top.isInFocusChain()
         m.zone = "grid"
@@ -270,7 +290,8 @@ end sub
 
 sub playIndex(index as integer)
     if index < 0 or index >= m.shown.Count() then return
-    m.top.event = { type: "play", index: m.shown[index] }
+    if index >= m.shownSources.Count() then return
+    m.top.event = { type: "play", index: m.shown[index], selection: m.shownSources[index] }
 end sub
 
 sub activateChip()

@@ -97,9 +97,73 @@ function Num_Exact(text as string) as string
     return out
 end function
 
+' Guard optional files before reading. MatchFiles is the global directory API;
+' roFileSystem is reserved for Task threads.
+function File_ExistsOptional(path as string) as boolean
+    parts = path.Split("/")
+    if parts.Count() < 2 then return false
+    name = parts.Pop()
+    if name = "" then return false
+    files = MatchFiles(parts.Join("/") + "/", name)
+    if files = invalid then return false
+    for each entry in files
+        if entry = name then return true
+    end for
+    return false
+end function
+
+function File_ReadOptional(path as string) as string
+    if not File_ExistsOptional(path) then return ""
+    return ReadAsciiFile(path)
+end function
+
 function Json_Parse(text as string) as dynamic
+    text = text.Trim()
+    if text = "" then return invalid
+    ' Reject obvious trailing garbage rather than treating a partial response as data.
+    first = Left(text, 1)
+    last = Right(text, 1)
+    if (first = "{" and last <> "}") or (first = "[" and last <> "]")
+        print "[JSON] rejected incomplete or trailing response"
+        return invalid
+    end if
+    if first = "{" or first = "["
+        ' Check small responses for a second root or trailing data, respecting strings.
+        if Len(text) <= 32768 and not Json_SingleRoot(text)
+            print "[JSON] rejected malformed root or trailing data"
+            return invalid
+        end if
+    end if
     if Instr(1, text, "ListId") > 0 then text = Json_FixIds(text)
     return ParseJson(text)
+end function
+
+function Json_SingleRoot(text as string) as boolean
+    stack = []
+    quoted = false
+    escaped = false
+    for i = 1 to Len(text)
+        ch = Mid(text, i, 1)
+        if quoted
+            if escaped
+                escaped = false
+            else if ch = Chr(92)
+                escaped = true
+            else if ch = Chr(34)
+                quoted = false
+            end if
+        else if ch = Chr(34)
+            quoted = true
+        else if ch = "{" or ch = "["
+            stack.Push(ch)
+        else if ch = "}" or ch = "]"
+            if stack.Count() = 0 then return false
+            opening = stack.Pop()
+            if (ch = "}" and opening <> "{") or (ch = "]" and opening <> "[") then return false
+            if stack.Count() = 0 then return i = Len(text)
+        end if
+    end for
+    return false
 end function
 
 function Json_FixIds(text as string) as string
@@ -232,7 +296,13 @@ function App_Edition() as string
 end function
 
 function App_Version() as string
-    return CreateObject("roAppInfo").GetVersion() + " beta"
+    ' Build 133: short number on screen. The build shows next to it in About, see App_Build.
+    info = CreateObject("roAppInfo")
+    return info.GetValue("major_version") + "." + info.GetValue("minor_version") + " beta"
+end function
+
+function App_Build() as string
+    return "build " + CreateObject("roAppInfo").GetValue("build_version")
 end function
 
 function Device_Can4K() as boolean
@@ -650,15 +720,7 @@ function Lang_Rank(code as string) as integer
 end function
 
 function Fmt_Clock(dt as object) as string
-    h = dt.GetHours()
-    mins = dt.GetMinutes()
-    suffix = L("a. m.")
-    if h >= 12 then suffix = L("p. m.")
-    h = h mod 12
-    if h = 0 then h = 12
-    mm = mins.ToStr()
-    if mins < 10 then mm = "0" + mm
-    return h.ToStr() + ":" + mm + " " + suffix
+    return Right("0" + dt.GetHours().ToStr(), 2) + ":" + Right("0" + dt.GetMinutes().ToStr(), 2)
 end function
 
 function Lang_Iso3(code as string) as string

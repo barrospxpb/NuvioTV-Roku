@@ -67,11 +67,11 @@ sub drawNav()
         g = m.nav.createChild("Group")
         g.translation = [0, y]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/navpill.9.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.width = 440
         bg.height = 112
         ring = g.createChild("Poster")
-        ring.uri = "pkg:/images/navpill_ring.9.png"
+        ring.uri = "pkg:/images/setnav_ring.9.png"
         ring.width = 440
         ring.height = 112
         ring.visible = false
@@ -116,14 +116,31 @@ function rowHeightOf(r as object) as integer
     kind = Str_Of(r.kind)
     if kind = "header" then return 64
     if kind = "logo" then return 250
+    if kind = "credit" then return 128
     if Str_Of(r.desc) = "" then return 92
-    if Len(Str_Of(r.desc)) > 62 then return 128
+    if Desc_TwoLines(Str_Of(r.desc)) then return 142
     return 106
+end function
+
+' Mede o texto de verdade: a contagem de letras errava nas descricoes perto do limite.
+function Desc_TwoLines(text as string) as boolean
+    if Instr(1, text, Chr(10)) > 0 then return true
+    if Len(text) < 45 then return false
+    if m.probe = invalid
+        m.probe = CreateObject("roSGNode", "Label")
+        m.probe.font = NV_InterFont("Regular", 22)
+        m.probeSeen = {}
+    end if
+    if not m.probeSeen.DoesExist(text)
+        m.probe.text = text
+        m.probeSeen[text] = m.probe.boundingRect().width > 736
+    end if
+    return m.probeSeen[text]
 end function
 
 function isFocusable(r as object) as boolean
     kind = Str_Of(r.kind)
-    return kind <> "header" and kind <> "logo"
+    return kind <> "header" and kind <> "logo" and kind <> "credit"
 end function
 
 sub drawRows()
@@ -184,6 +201,30 @@ sub drawRow(r as object, index as integer, y as integer, h as integer)
         m.rowNodes.Push({ index: index, header: true })
         return
     end if
+    if kind = "credit"
+        glass = g.createChild("Poster")
+        glass.uri = "pkg:/images/det_glass.9.png"
+        glass.width = width
+        glass.height = h
+        glass.blendColor = "0xD0D0D0FF"
+        logo = g.createChild("Poster")
+        logo.uri = Str_Of(r.logo)
+        logo.width = 308
+        logo.height = 40
+        logo.translation = [36, 44]
+        t = g.createChild("Label")
+        t.translation = [390, 0]
+        t.width = width - 426
+        t.height = h
+        t.vertAlign = "center"
+        t.wrap = true
+        t.maxLines = 2
+        t.font = NV_InterFont("Regular", 22)
+        t.color = "0xB3B3B3FF"
+        t.text = Str_Of(r.label)
+        m.rowNodes.Push({ index: index, header: true })
+        return
+    end if
     if kind = "logo"
         logo = g.createChild("Poster")
         logo.uri = "pkg:/images/wordmark.png"
@@ -212,7 +253,7 @@ sub drawRow(r as object, index as integer, y as integer, h as integer)
         return
     end if
     bg = g.createChild("Poster")
-    bg.uri = "pkg:/images/setrow.9.png"
+    bg.uri = "pkg:/images/det_glass.9.png"
     bg.width = width
     bg.height = h
     ring = g.createChild("Poster")
@@ -285,24 +326,26 @@ end sub
 sub paint()
     if m.navNodes = invalid then return
     focused = m.top.isInFocusChain()
-    accent = m.top.accent
     for each n in m.navNodes
         active = n.index = m.sectionIndex
         if active and focused and m.zone = "nav"
-            n.bg.blendColor = "0x2A2A2AFF"
-            n.ring.visible = true
-            n.ring.blendColor = "0xFFFFFFFF"
+            n.bg.uri = "pkg:/images/det_focus.9.png"
+            n.bg.blendColor = "0xFFFFFFFF"
+            n.ring.visible = false
             n.label.color = "0xFFFFFFFF"
             if n.icon <> invalid then n.icon.blendColor = "0xFFFFFFFF"
             n.chev.blendColor = "0xFFFFFFFF"
         else if active
-            n.bg.blendColor = "0x262626FF"
-            n.ring.visible = false
+            n.bg.uri = "pkg:/images/det_glass.9.png"
+            n.bg.blendColor = "0xFFFFFFFF"
+            n.ring.visible = true
+            n.ring.blendColor = "0x9E9E9EFF"
             n.label.color = "0xFFFFFFFF"
             if n.icon <> invalid then n.icon.blendColor = "0xFFFFFFFF"
             n.chev.blendColor = "0xB3B3B3FF"
         else
-            n.bg.blendColor = "0x111111FF"
+            n.bg.uri = "pkg:/images/det_glass.9.png"
+            n.bg.blendColor = "0xA0A0A0FF"
             n.ring.visible = false
             n.label.color = "0xB3B3B3FF"
             if n.icon <> invalid then n.icon.blendColor = "0x9E9E9EFF"
@@ -312,16 +355,17 @@ sub paint()
     for each n in m.rowNodes
         if not Bool_Of(n.header, false)
             active = focused and m.zone = "rows" and n.index = m.rowIndex
-            n.ring.visible = active
+            n.ring.visible = false
             if active
-                n.bg.blendColor = "0x2E2E2EFF"
-                n.ring.blendColor = "0xFFFFFFFF"
+                n.bg.uri = "pkg:/images/det_focus.9.png"
+                n.bg.blendColor = "0xFFFFFFFF"
                 n.title.color = "0xFFFFFFFF"
                 n.desc.color = "0xC9C9C9FF"
                 n.value.color = "0xFFFFFFFF"
                 if n.chev <> invalid then n.chev.blendColor = "0xFFFFFFFF"
             else
-                n.bg.blendColor = "0x161616FF"
+                n.bg.uri = "pkg:/images/det_glass.9.png"
+                n.bg.blendColor = "0xD0D0D0FF"
                 n.title.color = "0xF2F2F2FF"
                 n.desc.color = "0x9E9E9EFF"
                 n.value.color = "0xB3B3B3FF"
@@ -329,8 +373,8 @@ sub paint()
             end if
             if n.track <> invalid
                 if n.on
-                    n.track.blendColor = accent
-                    if n.knob <> invalid then n.knob.blendColor = Ui_Ink(accent)
+                    n.track.blendColor = "0xBDBDBDFF"
+                    if n.knob <> invalid then n.knob.blendColor = "0x262626FF"
                 else
                     n.track.blendColor = "0x4D4D4DFF"
                     if n.knob <> invalid then n.knob.blendColor = "0xFFFFFFFF"

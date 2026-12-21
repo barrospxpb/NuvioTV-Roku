@@ -34,10 +34,35 @@ Built with **BrightScript** and **SceneGraph**.
 
 **PT-BR:** O NuvioTV-Roku é um cliente independente e não oficial para Roku OS, inspirado no ecossistema Nuvio. O objetivo é oferecer uma experiência nativa em dispositivos Roku. Este projeto não é um aplicativo oficial do Nuvio ou do BestCine.
 
+## What's new in 2.0 beta (build 156) / Novidades da 2.0 beta
+
+**EN**
+- New look for Discover, collections, title details, Library and Settings
+- Live TV organized by category, with a cached channel list; adult categories are always hidden
+- Two new sidebar styles, in Settings > Layout
+- Open an actor or studio to see their titles
+- Trailers dubbed in Brazilian Portuguese when available
+- If a source fails, the app tries another one automatically
+- Addon and playlist links are no longer shown on screen
+- A Nuvio account is now required on new installs
+
+**PT-BR**
+- Visual novo no Descobrir, nas coleções, nos detalhes, na Biblioteca e nas Configurações
+- TV ao vivo por categorias, com a lista de canais guardada; categorias adultas ficam sempre ocultas
+- Dois visuais novos para a barra lateral, em Configurações > Layout
+- Abra um ator ou estúdio para ver os títulos dele
+- Trailers dublados em português do Brasil, quando existem
+- Se uma fonte falha, o app tenta outra sozinho
+- Os links dos addons e das listas não aparecem mais na tela
+- Instalações novas precisam de uma conta Nuvio
+
+The source code does not include API keys. For TMDB features, add your own free key in Settings > Integrations. / O código não inclui chaves de API. Para usar o TMDB, coloque sua própria chave grátis em Configurações > Integrações.
+
 ## Credits / Créditos
 
 - **Nuvio / Projeto original:** [NuvioMedia](https://github.com/NuvioMedia) — criadores e contribuidores do ecossistema Nuvio, inspiração fundamental para este projeto. / Creators and contributors of the Nuvio ecosystem, a fundamental inspiration for this project.
 - **Nuvio Legacy:** [iqui27/nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) — trabalho de adaptação nativa para TVs e referência importante para a comunidade. / Native TV adaptation and an important community reference.
+- **NuvioTVSmart-Roku:** [Esmequiinn/NuvioTVSmart-Roku](https://github.com/Esmequiinn/NuvioTVSmart-Roku) — este projeto inclui código dele (GPL-3.0); detalhes em [SOURCE-AND-LICENSE.txt](roku/SOURCE-AND-LICENSE.txt). / This project includes code from it (GPL-3.0).
 - **NuvioTV-Roku / Adaptação para Roku:** **[MatteoStudio](https://matteostudio.pages.dev) (Matheus)** — desenvolvimento e manutenção da versão independente para Roku OS (BrightScript/SceneGraph). / Development and maintenance of this independent Roku OS client.
 
 **Acknowledgement / Agradecimento:** This project exists thanks to the work shared by the Nuvio and Nuvio Legacy communities. We recognize their original creators and contributors. / Este projeto só é possível graças ao trabalho compartilhado pelas comunidades Nuvio e Nuvio Legacy. Reconhecemos seus criadores e colaboradores.
@@ -57,6 +82,8 @@ If you enjoy NuvioTV-Roku, consider supporting its continued development, mainte
 Monthly sponsorship options: **$3, $5, or $10 USD**. All contributions are voluntary and support development only, not access to streaming content. The app remains free for everyone.
 
 [Become a sponsor](https://github.com/sponsors/barrospxpb) — thank you for supporting open-source development!
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. / Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.
 
 ## License / Licença
 

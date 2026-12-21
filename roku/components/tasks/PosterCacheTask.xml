@@ -5,6 +5,9 @@
         <field id="result" type="assocarray" />
         <field id="cancel" type="boolean" value="false" />
         <field id="quick" type="boolean" value="false" />
+        <field id="checkOnly" type="boolean" value="false" />
+        <field id="checkPaths" type="assocarray" />
+        <field id="checkedMissing" type="assocarray" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/tasks/PosterCacheTask.brs" />
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />

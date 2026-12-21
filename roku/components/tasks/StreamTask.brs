@@ -9,12 +9,14 @@ sub execute()
     targets = []
     urls = []
     order = 0
+    addonNames = St_AddonDisplayNames()
     for each entry in m.top.manifests
         for each vid in ids
             if Addon_Supports(entry.manifest, "stream", kind, vid)
                 logo = ""
                 if type(entry.manifest) = "roAssociativeArray" then logo = Str_Of(entry.manifest.logo)
-                targets.Push({ name: entry.name, logo: logo, order: order })
+                displayName = St_AddonDisplayName(entry.base, entry.name, addonNames)
+                targets.Push({ name: entry.name, displayName: displayName, logo: logo, order: order })
                 urls.Push(Addon_ResourceUrl(entry.base, "stream", kind, vid))
                 exit for
             end if

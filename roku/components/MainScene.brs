@@ -27,8 +27,9 @@ sub init()
     m.folderHeader = false
     m.folderTabs = []
     m.folderTabAt = 0
-    m.top.findNode("folderClockTimer").observeField("fire", "Folder_Clock")
-    m.top.findNode("folderTabs").observeField("focusedChild", "Folder_PaintTabs")
+    m.folderPane = m.top.findNode("folderPane")
+    m.folderBar = m.top.findNode("folderBar")
+    m.folderBar.observeField("event", "onFolderBar")
     m.folderArtTask = invalid
     m.folderArtId = ""
     m.folderArtTimer = CreateObject("roSGNode", "Timer")
@@ -36,7 +37,6 @@ sub init()
     m.folderArtTimer.repeat = false
     m.folderArtTimer.observeField("fire", "onFolderArtTimer")
     m.top.findNode("folderBrand").observeField("loadStatus", "onFolderBrandStatus")
-    m.top.findNode("folderArt").observeField("loadStatus", "onFolderLogoStatus")
     m.nav = m.top.findNode("nav")
     m.details = m.top.findNode("details")
     m.list = m.top.findNode("list")
@@ -88,7 +88,7 @@ sub init()
     m.cardItem = invalid
     m.searchTimer = m.top.findNode("searchTimer")
     m.top.findNode("searchHeading").font.size = 56
-    L_Texts(["searchHeading", "searchHint", "searchStatus", "libraryEmpty", "loadingHint"])
+    L_Texts(["searchHeading", "searchStatus", "libraryEmpty", "loadingHint"])
 
     m.stack = []
     m.manifests = []
@@ -187,9 +187,8 @@ sub init()
     homeRowFont.size = 33
     m.homeRows.rowLabelFont = homeRowFont
 
-    m.keyboard = CreateObject("roSGNode", "MiniKeyboard")
-    if m.keyboard = invalid then m.keyboard = CreateObject("roSGNode", "Keyboard")
-    m.top.findNode("keyboardHolder").appendChild(m.keyboard)
+    m.keyboard = m.top.findNode("searchKeyboard")
+    m.searchResultsHeading = m.top.findNode("searchResultsHeading")
     m.keyboard.observeField("text", "onSearchText")
     Disc_Setup()
     m.searchTimer.observeField("fire", "onSearchTimer")
@@ -231,7 +230,10 @@ sub init()
         Profile_Startup()
         startQuietSync()
     end if
-    Update_Start()
+    ' Login and profile screens are the first complete screen for those viewers.
+    if m.auth.visible or m.profiles.visible then Launch_Done()
+    ' Build 131: the update notice is off. It read the releases of another app (NuvioTVSmart-Roku);
+    ' this channel is updated by Roku itself.
 end sub
 
 sub onSyncDirty()
@@ -451,6 +453,8 @@ sub loadHome()
         m.catalogTask.unobserveField("early")
         m.catalogTask.control = "STOP"
     end if
+    m.diagHomeClock = CreateObject("roTimespan")
+    print "[Diag Home 0ms] loading rows"
     m.catalogTask = CreateObject("roSGNode", "CatalogTask")
     m.catalogTask.observeField("early", "onCatalogsEarly")
     m.catalogTask.observeField("content", "onCatalogsLoaded")
@@ -494,7 +498,9 @@ sub onCatalogsEarly(event as object)
     Home_TakeTask(task)
     content = task.early
     if content = invalid or content.getChildCount() = 0 then return
+    Diag_Home("partial rows", content)
     Home_Show(content)
+    Diag_Home("partial rows shown", content)
 end sub
 
 sub onCatalogsLoaded(event as object)
@@ -508,15 +514,26 @@ sub onCatalogsLoaded(event as object)
     content = task.content
     m.skeleton.visible = false
     if content <> invalid and content.getChildCount() > 0
+        Diag_Home("final rows", content)
+        m.homeFinal = true
         Home_Show(content)
+        m.homeFinal = false
+        Diag_Home("final rows shown", content)
         Poster_Cache(m.homeRows.content)
     else
         m.homeRows.content = content
         m.homeRows.visible = false
         m.hero.visible = false
         showEmptyState(task.addonCount, task.failed)
+        Launch_Done()
     end if
     if m.page = "library" then buildLibrary()
+end sub
+
+' Build 119: console timing of the Home rows. Prints only.
+sub Diag_Home(label as string, content as object)
+    if m.diagHomeClock = invalid then return
+    print "[Diag Home "; m.diagHomeClock.TotalMilliseconds().ToStr(); "ms] "; label; " rows="; content.getChildCount()
 end sub
 
 function Home_RowKey(row as object) as string
@@ -554,10 +571,24 @@ sub Poster_Localize(root as object)
 end sub
 
 sub Poster_Check()
-    if m.posterMap = invalid then return
-    fs = CreateObject("roFileSystem")
-    for each k in m.posterMap.Keys()
-        if not fs.Exists(m.posterMap[k]) then m.posterMap.Delete(k)
+    if m.posterMap = invalid or m.posterCheckTask <> invalid then return
+    if m.posterMap.Count() = 0 then return
+    task = CreateObject("roSGNode", "PosterCacheTask")
+    task.checkOnly = true
+    task.checkPaths = m.posterMap
+    task.observeField("checkedMissing", "onPosterChecked")
+    m.posterCheckTask = task
+    task.control = "RUN"
+end sub
+
+sub onPosterChecked(event as object)
+    task = event.getRoSGNode()
+    if m.posterCheckTask = invalid or not task.isSameNode(m.posterCheckTask) then return
+    m.posterCheckTask = invalid
+    missing = task.checkedMissing
+    if type(missing) <> "roAssociativeArray" or m.posterMap = invalid then return
+    for each k in missing
+        if m.posterMap.DoesExist(k) and m.posterMap[k] = missing[k] then m.posterMap.Delete(k)
     end for
 end sub
 
@@ -599,6 +630,108 @@ sub onPosterCache(event as object)
     end for
 end sub
 
+' Build 121: rows arrive one by one and often belong in the middle of the list. Replacing
+' the whole list threw the viewer back to the top. Change only what sits below the focused
+' row; rows that belong above it wait in m.homeHeld until the viewer is back on the first row.
+function Home_Merge(old as object, newRows as object, focus as dynamic) as boolean
+    if Home_Grid() then return false
+    if type(focus) <> "roArray" or focus.Count() = 0 then return false
+    at = focus[0]
+    if at < 0 or at >= old.getChildCount() then return false
+    focusKey = Home_RowKey(old.getChild(at))
+    anchor = Home_FindKey(newRows, focusKey)
+    if anchor < 0
+        ' The focused row is not in this batch yet. Keep the list; a later batch has it.
+        ' In the final batch it is really gone (hidden or empty), so the list is replaced.
+        if Bool_Of(m.homeFinal, false) then return false
+        if at > 0 then print "[Diag Home] batch skipped, focused row not in it"
+        return at > 0
+    end if
+    if at = 0 and anchor > 0 then return false
+    sameAbove = at = anchor
+    if sameAbove
+        for i = 0 to at - 1
+            if Home_RowKey(old.getChild(i)) <> Home_RowKey(newRows[i]) then sameAbove = false
+        end for
+    end if
+    m.homeHeld = invalid
+    if sameAbove
+        for i = 0 to at - 1
+            if Home_RowSig(old.getChild(i)) <> Home_RowSig(newRows[i]) then old.replaceChild(newRows[i], i)
+        end for
+    else
+        above = []
+        for i = 0 to anchor - 1
+            above.Push(newRows[i])
+        end for
+        m.homeHeld = { key: focusKey, rows: above }
+    end if
+    place = at
+    for i = anchor + 1 to newRows.Count() - 1
+        place = place + 1
+        key = Home_RowKey(newRows[i])
+        found = -1
+        for j = place to old.getChildCount() - 1
+            if Home_RowKey(old.getChild(j)) = key
+                found = j
+                exit for
+            end if
+        end for
+        if found < 0
+            old.insertChild(newRows[i], place)
+        else
+            if found > place
+                moved = old.getChild(found)
+                old.removeChildIndex(found)
+                old.insertChild(moved, place)
+            end if
+            if Home_RowSig(old.getChild(place)) <> Home_RowSig(newRows[i]) then old.replaceChild(newRows[i], place)
+        end if
+    end for
+    while old.getChildCount() > place + 1
+        old.removeChildIndex(old.getChildCount() - 1)
+    end while
+    applyRowSizes(m.homeRows)
+    print "[Diag Home] merged, kept row="; at; " rows="; old.getChildCount(); " held="; m.homeHeld <> invalid
+    return true
+end function
+
+function Home_FindKey(rows as object, key as string) as integer
+    for i = 0 to rows.Count() - 1
+        if Home_RowKey(rows[i]) = key then return i
+    end for
+    return -1
+end function
+
+' Back on the first row: place the rows that were waiting above the old position.
+sub Home_ApplyHeld()
+    held = m.homeHeld
+    if held = invalid then return
+    root = m.homeRows.content
+    focus = m.homeRows.rowItemFocused
+    if root = invalid or type(focus) <> "roArray" or focus.Count() = 0 then return
+    if focus[0] <> 0 then return
+    current = []
+    for i = 0 to root.getChildCount() - 1
+        current.Push(root.getChild(i))
+    end for
+    start = Home_FindKey(current, held.key)
+    m.homeHeld = invalid
+    if start < 0 then return
+    wanted = []
+    wanted.Append(held.rows)
+    for i = start to current.Count() - 1
+        wanted.Push(current[i])
+    end for
+    if Home_Merge(root, wanted, focus) then return
+    ' A new first row arrived: show the full list from the top, where the viewer already is.
+    content = CreateObject("roSGNode", "ContentNode")
+    content.appendChildren(wanted)
+    m.homeRows.content = content
+    applyRowSizes(m.homeRows)
+    m.homeRows.jumpToRowItem = [0, 0]
+end sub
+
 sub Home_Show(content as object)
     Poster_Localize(content)
     content = Home_Decorate(content)
@@ -609,6 +742,7 @@ sub Home_Show(content as object)
     focused = m.homeRows.isInFocusChain()
     engaged = old <> invalid and old.getChildCount() > 0 and m.homeRows.visible
     if not engaged
+        m.homeHeld = invalid
         m.homeRows.content = content
         applyRowSizes(m.homeRows)
         m.homeRows.visible = true
@@ -617,6 +751,7 @@ sub Home_Show(content as object)
             showHeroFor(getRowItem(m.homeRows, [0, 0]))
         end if
         if m.area = "page" and not overlayOpen() then focusPage()
+        Launch_Done()
         return
     end if
     oldKeys = []
@@ -634,6 +769,12 @@ sub Home_Show(content as object)
         end for
     end if
     focus = m.homeRows.rowItemFocused
+    if Home_Merge(old, newRows, focus)
+        Home_Refocus()
+        return
+    end if
+    m.homeHeld = invalid
+    print "[Diag Home] list replaced"
     focusKey = ""
     if type(focus) = "roArray" and focus.Count() > 0 and focus[0] < oldKeys.Count() then focusKey = oldKeys[focus[0]]
     if prefix
@@ -834,6 +975,7 @@ end sub
 sub onHeroDelay()
     rows = m.heroRows
     if rows = invalid then return
+    if rows.isSameNode(m.homeRows) and m.homeHeld <> invalid then Home_ApplyHeld()
     showHeroFor(getRowItem(rows, rows.rowItemFocused))
     if m.area = "page" then Hero_Prefetch(rows)
 end sub
@@ -971,7 +1113,11 @@ sub Continue_Play(item as object, action as string)
     openDetails(item)
     m.details.visible = false
     m.ctx.direct = true
-    if action = "play" and item.hasField("cwNext") and Str_Of(item.videoId) <> "" then m.ctx.cwPick = { videoId: Str_Of(item.videoId), nextUp: item.cwNext, at: ToInt(item.cwAt, 0) }
+    m.ctx.cwAuto = action = "play"
+    if item.hasField("cwNext") and Str_Of(item.videoId) <> ""
+        m.ctx.cwPick = { videoId: Str_Of(item.videoId), nextUp: item.cwNext, at: ToInt(item.cwAt, 0), season: ToInt(item.cwSeason, -1), episode: ToInt(item.cwEpisode, -1), alt: Str_Of(item.altIds), label: Str_Of(item.episodeLabel) }
+    end if
+    if action = "restart" then m.ctx.restartSame = true
     runDetailAction(action)
 end sub
 
@@ -983,23 +1129,13 @@ sub openFolder(item as object)
     Folder_Open(item.title, folder)
 end sub
 
-sub Folder_Load(title as string, folder as object)
-    hideExpanded()
-    showBusy(L("Cargando..."))
-    m.folderTitle = title
-    task = CreateObject("roSGNode", "CatalogTask")
-    task.baseManifests = m.manifests
-    task.folder = folder
-    task.observeField("content", "onFolderLoaded")
-    m.folderTask = task
-    task.control = "RUN"
-end sub
-
 sub onFolderLoaded(event as object)
     task = event.getRoSGNode()
     if m.folderTask = invalid or not task.isSameNode(m.folderTask) then return
     m.folderTask = invalid
     if Bool_Of(m.folderPaged, false)
+        fails = task.folderFails
+        if type(fails) = "roArray" and fails.Count() > 0 then Toast_Show(L("No se pudo cargar:") + " " + fails.Join(", "))
         Folder_Receive(task)
         return
     end if
@@ -1013,7 +1149,7 @@ sub onFolderLoaded(event as object)
     if root = invalid or root.getChildCount() = 0
         text = L("Esta carpeta no tiene catálogos de tus addons instalados.")
         if detail <> "" then text = L("No se pudo cargar:") + chr(10) + detail
-        showMessage(m.folderTitle, text)
+        showMessage(m.folderTitle.Replace(Chr(164), "").Trim(), text)
         return
     end if
     if detail <> "" then Toast_Show(L("No se pudo cargar:") + " " + fails.Join(", "))
@@ -1058,7 +1194,13 @@ sub showHeroFor(item as dynamic)
         if item.hasField("logo") then logo = item.logo
         desc = ""
         if item.hasField("heroDescription") then desc = Str_Of(item.heroDescription)
-        m.hero.data = { title: title, logo: logo, background: item.background, rating: "", metaLine: line, description: desc }
+        own = Folder_Hero(item)
+        if own <> invalid
+            own.description = desc
+            m.hero.data = own
+        else
+            m.hero.data = { title: title, logo: logo, background: item.background, rating: "", metaLine: line, description: desc }
+        end if
         video = ""
         if item.hasField("heroVideo") then video = item.heroVideo
         hasGif = item.hasField("gif") and item.gif <> ""
@@ -1267,6 +1409,70 @@ sub cancelBusy()
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
     hideBusy()
     focusCurrent()
+end sub
+
+' Build 131: launch beacon and deep links, required by the Roku store.
+' Adapted from NuvioTVSmart-Roku 0.2.1 (GPL-3.0); see SOURCE-AND-LICENSE.txt.
+sub Launch_Done()
+    if Bool_Of(m.launchDone, false) then return
+    m.launchDone = true
+    m.top.signalBeacon("AppLaunchComplete")
+    print "[Launch] AppLaunchComplete"
+end sub
+
+sub onDeepLink()
+    info = m.top.deepLink
+    if type(info) <> "roAssociativeArray" or Str_Any(info.contentId).Trim() = "" then return
+    m.pendingDeep = info
+    m.deepWait = 0
+    if m.deepTimer = invalid
+        m.deepTimer = m.top.createChild("Timer")
+        m.deepTimer.duration = 0.5
+        m.deepTimer.repeat = true
+        m.deepTimer.observeField("fire", "Deep_Try")
+    end if
+    print "[DeepLink] received type="; Str_Any(info.mediaType)
+    m.deepTimer.control = "start"
+end sub
+
+' Waits for login, profile, PIN and any open dialog, then opens the details page. Never plays by itself.
+sub Deep_Try()
+    d = m.pendingDeep
+    if d = invalid
+        m.deepTimer.control = "stop"
+        return
+    end if
+    if m.auth.visible or m.profiles.visible or m.pinPad.visible or not Bool_Of(m.homeLoaded, false) then return
+    if m.busy or m.top.dialog <> invalid or m.sheet.visible or m.ratePanel.visible or m.updatePrompt.visible or m.trackAuth.visible or m.partyPanel.visible or m.partyJoin.visible or m.trailerOpen then return
+    ' The details need the addon list; without addons, go on after 15 seconds.
+    if m.manifests.Count() = 0 and m.deepWait < 30
+        m.deepWait = m.deepWait + 1
+        return
+    end if
+    m.pendingDeep = invalid
+    m.deepTimer.control = "stop"
+    if m.ambient.active then Ambient_Close()
+    if m.player.visible then closePlayer(true)
+    if m.streamsOpen then closeStreams(false)
+    if m.settingsOpen then closeSettings()
+    m.stack.Clear()
+    m.list.visible = false
+    closeDetails(false)
+    m.area = "page"
+    if m.page <> "home" then showPage("home")
+
+    id = Str_Any(d.contentId).Trim()
+    mediaType = LCase(Str_Any(d.mediaType))
+    base = id
+    parts = id.Split(":")
+    if parts.Count() >= 3 and Left(id, 2) = "tt" then base = parts[0]
+    kind = "movie"
+    if mediaType = "series" or mediaType = "season" or mediaType = "episode" or base <> id then kind = "series"
+    item = CreateObject("roSGNode", "ContentNode")
+    item.title = ""
+    item.addFields({ itemType: kind, metaId: base, videoId: "", background: "", metaLine: "", episodeLabel: "", progress: 0.0, logo: "", rating: "", fallback: "", portrait: "" })
+    print "[DeepLink] opening "; kind; " "; base
+    openDetails(item)
 end sub
 
 sub onExternalInput()
@@ -1605,6 +1811,11 @@ sub startCardTrailer(item as object, meta as dynamic)
     if meta <> invalid
         if Str_Of(meta.imdb) <> "" then imdb = meta.imdb
         task.localYt = meta.trailerLocal
+        ' Sem som o idioma nao importa: so procura o dublado quando o trailer toca com audio.
+        if not Bool_Of(m.ui.expandMuted, true)
+            task.title = Str_Of(meta.name)
+            task.year = Left(Str_Any(meta.releaseInfo), 4)
+        end if
         task.ytIds = meta.trailerYt
         task.urls = meta.trailerUrls
     end if

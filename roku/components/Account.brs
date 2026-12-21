@@ -386,13 +386,18 @@ function Nuvio_Sync() as object
     for each p in profiles
         addonProfile = p.remote
         if Bool_Of(p.primaryAddons, false) then addonProfile = 1
-        addons = Nuvio_PullAddons(owner, addonProfile)
+        addonNames = []
+        addons = Nuvio_PullAddons(owner, addonProfile, addonNames)
         if addons <> invalid
             St_Set("addons_" + p.id, addons)
+            St_Set("addonNames_" + p.id, addonNames)
             counts.addons = counts.addons + addons.Count()
         end if
         lib = Nuvio_PullLibrary(p.remote)
         if lib <> invalid
+            ' Build 112: titles added on this TV that the account has not received yet
+            ' (libops still pending) are kept on top of the list that came from the server.
+            lib = Lib_ApplyPending(lib, p.id)
             St_Set("library_" + p.id, lib)
             counts.library = counts.library + lib.Count()
         end if
@@ -421,7 +426,7 @@ function Nuvio_Sync() as object
     end for
     now = CreateObject("roDateTime")
     now.ToLocalTime()
-    St_SetIntegration("nuvioLastSync", now.AsDateString("short-month-short-weekday") + " " + Fmt_Clock(now))
+    St_SetIntegration("nuvioLastSync", Sync_DateText(now))
     return { ok: true, profiles: profiles.Count(), addons: counts.addons, library: counts.library, progress: counts.progress }
 end function
 
@@ -448,6 +453,13 @@ function Nuvio_Avatars() as object
     return out
 end function
 
+function Sync_DateText(dt as object) as string
+    if L("Hoy") <> "Hoje" then return dt.AsDateString("short-month-short-weekday") + " " + Fmt_Clock(dt)
+    days = ["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."]
+    months = ["jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."]
+    return days[dt.GetDayOfWeek()] + ", " + dt.GetDayOfMonth().ToStr() + " de " + months[dt.GetMonth() - 1] + " · " + Fmt_Clock(dt)
+end function
+
 sub Nuvio_PullCollections(pid as string, index as integer)
     resp = Nuvio_Rpc("sync_pull_collections", { p_profile_id: index })
     if resp = invalid then return
@@ -461,6 +473,7 @@ sub Nuvio_PullCollections(pid as string, index as integer)
     if row.collections_json <> invalid then raw = row.collections_json
     if IsStr(raw) then raw = Json_Parse(raw)
     if type(raw) = "roAssociativeArray" and type(raw.collections) = "roArray" then raw = raw.collections
+    if type(raw) <> "roArray" then return
     out = []
     if type(raw) = "roArray"
         for each col in raw
@@ -481,7 +494,10 @@ sub Nuvio_PullCollections(pid as string, index as integer)
                                             if base = "" then base = Str_Of(src.addon_base_url)
                                             addonId = Str_Of(src.addonId)
                                             if addonId = "" then addonId = Str_Of(src.addon_id)
-                                            kind = LCase(Str_Of(src["type"]))
+                                            ' Tipo personalizado ("Filmes") vai como veio: o addon diferencia maiusculas.
+                                            kind = Str_Of(src["type"])
+                                            low = LCase(kind)
+                                            if low = "movie" or low = "series" or low = "tv" or low = "channel" or low = "anime" then kind = low
                                             catId = Str_Of(src.catalogId)
                                             if catId = "" then catId = Str_Of(src.catalog_id)
                                             title = Str_Of(src.title)
@@ -513,7 +529,7 @@ sub Nuvio_PullCollections(pid as string, index as integer)
     St_WriteFile("collections_" + pid, out)
 end sub
 
-function Nuvio_PullAddons(owner as string, index as integer) as dynamic
+function Nuvio_PullAddons(owner as string, index as integer, addonNames as object) as dynamic
     rows = invalid
     if owner <> ""
         rows = Nuvio_Select("addons", "user_id=eq." + owner + "&profile_id=eq." + index.ToStr() + "&select=*&order=sort_order.asc")
@@ -538,7 +554,7 @@ function Nuvio_PullAddons(owner as string, index as integer) as dynamic
                 clean = St_NormalizeUrl(url)
                 if not seen.DoesExist(clean)
                     seen[clean] = true
-                    items.Push({ url: clean, order: ToInt(row.sort_order, ToInt(row.position, items.Count())) })
+                    items.Push({ url: clean, name: Str_Of(row.name).Trim(), order: ToInt(row.sort_order, ToInt(row.position, items.Count())) })
                 end if
             end if
         end if
@@ -551,6 +567,7 @@ function Nuvio_PullAddons(owner as string, index as integer) as dynamic
             if items[i].order < items[best].order then best = i
         end for
         sorted.Push(items[best].url)
+        if items[best].name <> "" then addonNames.Push({ url: items[best].url, name: items[best].name })
         items.Delete(best)
     end while
     return sorted
@@ -1200,9 +1217,33 @@ function Nuvio_PushLibrary(pid as string, index as integer) as boolean
         end if
     end for
     r = Nuvio_Call("POST", "/rest/v1/rpc/sync_push_library", { p_profile_id: index, p_items: items })
+    print "[Library] push items="; items.Count(); " pending ops="; ops.Count(); " http="; r.code
     if r.code < 200 or r.code >= 300 then return false
     St_Set("libops_" + pid, [])
     return true
+end function
+
+function Lib_ApplyPending(lib as object, pid as string) as object
+    ops = St_Get("libops_" + pid, invalid)
+    if type(ops) <> "roArray" or ops.Count() = 0 then return lib
+    for each o in ops
+        if type(o) = "roAssociativeArray"
+            id = Str_Of(o.id)
+            if id <> ""
+                kept = []
+                for each e in lib
+                    if type(e) = "roAssociativeArray" and Str_Of(e.id) <> id then kept.Push(e)
+                end for
+                lib = kept
+                if Str_Of(o.op) = "add" then lib.Unshift({ id: id, kind: Str_Of(o.kind), name: Left(Str_Of(o.name), 80), poster: Str_Of(o.poster) })
+            end if
+        end if
+    end for
+    while lib.Count() > 40
+        lib.Pop()
+    end while
+    print "[Library] pull kept "; ops.Count(); " pending change(s) for profile "; pid
+    return lib
 end function
 
 function Nuvio_LibraryRow(row as object) as object

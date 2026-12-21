@@ -6,8 +6,10 @@ function Config_NuvioWeb() as string
     return "https://nuvio.tv"
 end function
 
+' O empacotar.ps1 poe a chave em data/tmdb.txt so dentro do ZIP; ela nunca fica na pasta do codigo.
 function Config_TmdbKey() as string
-    return ""
+    if m.configTmdb = invalid then m.configTmdb = ReadAsciiFile("pkg:/data/tmdb.txt").Trim()
+    return m.configTmdb
 end function
 
 function Config_TraktClientId() as string

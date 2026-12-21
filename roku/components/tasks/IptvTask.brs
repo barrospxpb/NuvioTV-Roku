@@ -15,19 +15,41 @@ sub execute()
             return
         end if
         r = Iptv_Load(force)
+        own = r.channels
+        clock = CreateObject("roTimespan")
         if Bool_Of(p.includeAddons, false)
             addons = LA_ActiveBases(p)
-            live = LA_Load(addons, p.hints)
-            for each c in live.channels
-                r.channels.Push(c)
-            end for
-            for each err in live.errors
-                r.errors.Push(err)
-            end for
-            r.liveDiag = live.diag
-            print "LIVE T02 addons="; live.diag.addons; " manifests="; live.diag.manifests; " catalogs="; live.diag.catalogs; " pages="; live.diag.pages; " failures="; live.diag.failures; " channels="; live.diag.channels
+            saved = invalid
+            if not force then saved = LC_Read(addons)
+            stale = true
+            if saved <> invalid
+                stale = saved.age > 10800
+                r.liveDiag = { saved: true }
+                r = LC_Pack(r, own, saved.channels, { refreshing: stale })
+                m.top.channels = r
+                print "[Live] saved list shown ms="; clock.TotalMilliseconds(); " age="; saved.age; " refresh="; stale
+            end if
+            if stale
+                live = LA_Load(addons, p.hints)
+                print "LIVE T02 addons="; live.diag.addons; " manifests="; live.diag.manifests; " catalogs="; live.diag.catalogs; " pages="; live.diag.pages; " failures="; live.diag.failures; " channels="; live.diag.channels
+                ' Se a atualizacao veio pela metade, fica com a lista guardada (por ate um dia).
+                good = true
+                if saved <> invalid and (live.channels.Count() = 0 or (saved.age < 86400 and live.channels.Count() < saved.channels.Count() * 0.8)) then good = false
+                if good
+                    LC_Write(addons, live.channels, not Bool_Of(live.diag.partial, false))
+                    for each err in live.errors
+                        r.errors.Push(err)
+                    end for
+                    r.liveDiag = live.diag
+                    r = LC_Pack(r, own, live.channels, { refresh: saved <> invalid })
+                    m.top.channels = r
+                end if
+                print "[Live] download finished ms="; clock.TotalMilliseconds(); " used="; good
+            end if
+        else
+            r = LC_Pack(r, own, [], {})
+            m.top.channels = r
         end if
-        m.top.channels = r
         wanted = {}
         for each c in r.channels
             e = Str_Of(c.e)

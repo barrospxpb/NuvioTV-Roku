@@ -364,22 +364,22 @@ function Live_Sections() as object
         if Str_Of(lst.type) = "xtream" then kind = "Xtream"
         status = L("Activada")
         if lst.on = false then status = L("Desactivada")
-        desc = kind + "  ·  " + Str_Of(lst.url) + Str_Of(lst.server)
+        desc = kind
         if not Iptv_Mine(lst)
             desc = desc + chr(10) + L("Compartida por {p}").Replace("{p}", Iptv_OwnerName(lst))
         else if Bool_Of(lst.shared, false)
             desc = desc + chr(10) + L("Compartida con los otros perfiles")
         end if
-        if Str_Of(lst.epg) <> "" then desc = desc + chr(10) + L("Guía: {u}").Replace("{u}", Str_Of(lst.epg))
+        if Str_Of(lst.epg) <> "" then desc = desc + chr(10) + L("Guía: {u}").Replace("{u}", L("Personalizada"))
         sec.rows.Push(Set_Row("liveList:" + lst.id, Str_Of(lst.name), desc, status))
     end for
     sec.rows.Push(Set_Header(L("Agregar")))
     sec.rows.Push(Set_Row("liveAdd:m3u", L("Lista M3U"), L("Escribe la dirección de tu lista .m3u o .m3u8. Si trae guía, se usa sola."), ""))
     sec.rows.Push(Set_Row("liveAdd:xtream", L("Cuenta Xtream"), L("Servidor, usuario y contraseña de tu proveedor. La guía se carga sola."), ""))
     sec.rows.Push(Set_Header(L("Guía (EPG)")))
-    epgs = ParseJson(ReadAsciiFile("cachefs:/iptv_epgs_" + Iptv_Pid() + ".json"))
+    epgs = Json_Parse(File_ReadOptional("cachefs:/iptv_epgs_" + Iptv_Pid() + ".json"))
     if type(epgs) <> "roAssociativeArray" then epgs = {}
-    stat = ParseJson(ReadAsciiFile("cachefs:/iptv_epgstat_" + Iptv_Pid() + ".json"))
+    stat = Json_Parse(File_ReadOptional("cachefs:/iptv_epgstat_" + Iptv_Pid() + ".json"))
     stats = {}
     if type(stat) = "roAssociativeArray" and type(stat.stats) = "roAssociativeArray" then stats = stat.stats
     for each lst in lists
@@ -561,8 +561,9 @@ function Live_Row(row as string) as boolean
     return false
 end function
 
+' So o site do endereco. O resto do link pode levar chave, usuario ou senha: nunca mostrar na tela.
 function Live_Host(url as string) as string
-    a = url
+    a = url.Split("?")[0]
     p = Instr(1, a, "://")
     if p > 0 then a = Mid(a, p + 3)
     s = Instr(1, a, "/")
@@ -668,13 +669,9 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
     return false
 end function
 
+' Build 119: the owner does not want live channels on Home, favorites included.
 function Live_HomeRows() as object
-    out = []
-    if m.livePage = invalid then return out
-    data = m.livePage.callFunc("Live_HomeData", invalid)
-    if type(data) <> "roAssociativeArray" then return out
-    if type(data.favs) = "roArray" and data.favs.Count() > 0 then out.Push(Live_HomeRowOf(L("Canales favoritos"), data.favs))
-    return out
+    return []
 end function
 
 function Live_HomeRowOf(title as string, list as object) as object

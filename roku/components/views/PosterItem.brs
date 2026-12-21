@@ -344,6 +344,7 @@ function Host_Focused() as boolean
 end function
 
 sub Under_Paint()
+    if m.under = invalid then return
     item = m.top.itemContent
     show = false
     if item <> invalid and not m.landscape

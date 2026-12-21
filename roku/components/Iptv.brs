@@ -160,7 +160,7 @@ function Iptv_Load(force as boolean) as object
     lists = Iptv_Lists()
     cache = "cachefs:/iptv_channels_" + Iptv_Pid() + ".json"
     if not force
-        raw = ReadAsciiFile(cache)
+        raw = File_ReadOptional(cache)
         if raw <> ""
             j = ParseJson(raw)
             if type(j) = "roAssociativeArray" and type(j.channels) = "roArray" and Str_Of(j.sig) = Iptv_Sig(lists) and Abs(CreateObject("roDateTime").AsSeconds() - ToInt(j.at, 0)) < Iptv_Prefs().listHours * 3600
@@ -683,7 +683,7 @@ end function
 
 function Iptv_Art(titles as object) as object
     out = {}
-    key = Key_Tmdb(St_Integrations())
+    key = Str_Of(St_Integrations().tmdbKey)
     if key = "" then return out
     path = "cachefs:/iptv_art2.json"
     cache = ParseJson(ReadAsciiFile(path))

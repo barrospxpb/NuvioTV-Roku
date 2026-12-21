@@ -63,6 +63,56 @@ sub init()
     m.boxTop = 120
     m.boxHeight = 180
     m.full = false
+    m.soft = false
+    m.kicker = invalid
+end sub
+
+' Capa de pasta no lugar do fundo: carregada pequena (fica desfocada) e mais escura.
+sub Hero_Size(node as object, soft as boolean)
+    w = 1920
+    h = 1080
+    if soft
+        w = 320
+        h = 180
+    end if
+    if node.loadWidth = w then return
+    node.uri = ""
+    node.loadWidth = w
+    node.loadHeight = h
+end sub
+
+sub Hero_Swap(uri as string)
+    Hero_Size(m.backdrop, m.soft)
+    m.backdrop.uri = uri
+    if m.top.fullscreen then return
+    if m.soft
+        m.backdrop.opacity = 0.6
+    else if m.top.bare
+        m.backdrop.opacity = 0.55
+    else
+        m.backdrop.opacity = 1
+    end if
+end sub
+
+sub Hero_Kicker(text as string)
+    if m.kicker = invalid
+        if text = "" then return
+        m.kicker = m.top.createChild("Label")
+        m.kicker.font = Hero_Font(22, "Medium")
+        m.kicker.color = "0xF3F2EF90"
+        m.kickerProbe = CreateObject("roSGNode", "Label")
+        m.kickerProbe.font = Hero_Font(54, "Bold")
+    end if
+    m.kicker.text = text
+    m.kicker.visible = text <> ""
+    m.kicker.opacity = 1
+    if m.top.bare then m.kicker.opacity = 0
+    if text = "" then return
+    m.kickerProbe.text = m.title.text
+    y = m.title.translation[1] + m.title.height - 104
+    if m.kickerProbe.boundingRect().width > m.title.width then y = y - 64
+    if textOf(m.top.data.logo) <> "" then y = m.boxTop - 34
+    m.kicker.translation = [160, y]
 end sub
 
 sub layout()
@@ -169,6 +219,8 @@ sub layout()
     for each node in [m.logo, m.title, m.metaRow, m.description, m.ratingsRow, m.dotRow]
         node.opacity = text
     end for
+    if m.kicker <> invalid then m.kicker.opacity = text
+    if Bool_Of(m.soft, false) and m.lastBg = m.backdrop.uri and not m.top.bare then m.backdrop.opacity = 0.6
     m.logo.translation = [160, m.boxTop]
     m.logo.width = m.logoMaxW
     m.logo.height = m.boxHeight
@@ -285,6 +337,8 @@ sub render()
     d = m.top.data
     if d = invalid then return
     m.title.text = textOf(d.title)
+    m.soft = d.soft = true
+    Hero_Kicker(textOf(d.kicker))
     Hero_LogoRender(d)
     Hero_Ratings(d.ratings)
     rating = textOf(d.rating)
@@ -315,6 +369,7 @@ sub render()
     m.bgFallback = altBg
     m.bgWait.control = "stop"
     m.bgWant = bg
+    Hero_Size(m.bgNext, m.soft)
     if bg = ""
         m.bgWant = ""
         m.backdrop.uri = ""
@@ -322,7 +377,7 @@ sub render()
         m.bgWant = ""
     else
         if m.bgNext.uri = bg and m.bgNext.loadStatus = "ready"
-            m.backdrop.uri = bg
+            Hero_Swap(bg)
             m.bgWant = ""
         else
             m.bgNext.uri = bg
@@ -335,7 +390,7 @@ sub onBgWait()
     if m.bgWant = "" then return
     ' Never publish a failed or unfinished texture as the selected backdrop.
     if m.bgNext.uri = m.bgWant and m.bgNext.loadStatus = "ready"
-        m.backdrop.uri = m.bgWant
+        Hero_Swap(m.bgWant)
         m.bgWant = ""
     else
         m.backdrop.uri = ""
@@ -404,7 +459,7 @@ sub onBgNext()
     if m.bgWant = "" or m.bgNext.uri <> m.bgWant then return
     if status = "ready"
         m.bgWait.control = "stop"
-        m.backdrop.uri = m.bgWant
+        Hero_Swap(m.bgWant)
         m.bgWant = ""
     else if status = "failed"
         if m.bgFallback <> "" and m.bgFallback <> m.bgWant

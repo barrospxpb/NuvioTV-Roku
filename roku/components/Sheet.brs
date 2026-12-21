@@ -61,6 +61,7 @@ sub onSheetChosen()
     else if handler = "langPick"
         if choice <> "" and data <> invalid
             St_SetPref(data.pref, choice)
+            if data.pref = "subLang" then St_SetFlag("captions", choice <> "off" and choice <> "none")
             if data.pref = "tmdbLanguage" then m.metaCache = {}
             refreshSettings()
         end if
@@ -89,10 +90,6 @@ sub onSheetChosen()
         end if
     else if handler = "folderPick"
         if choice <> "" then Folder_Select(ToInt(choice, 0)) else focusCurrent()
-    else if handler = "discoverPick"
-        chip = ""
-        if data <> invalid then chip = Str_Of(data.chip)
-        Disc_Chosen(chip, choice)
     else if handler = "message"
         if Bool_Of(m.exitAfterDialog, false) then m.top.exitApp = true
         focusCurrent()
@@ -125,7 +122,7 @@ function Options_Open() as boolean
     if item.itemType = "folder" or item.itemType = "seeall" then return false
     if target.cw
         items = [{ id: "details", label: L("Ir a detalles") }]
-        if Str_Of(St_Pref("autoplayMode")) <> "manual" or Bool_Of(St_Pref("reuseLink"), false) then items.Push({ id: "manual", label: L("Reproducir manualmente") })
+        items.Push({ id: "manual", label: L("Reproducir manualmente") })
         items.Push({ id: "restart", label: L("Empezar desde el principio") })
         items.Push({ id: "watched", label: L("Marcar como visto") })
         items.Push({ id: "remove", label: L("Eliminar") })
@@ -155,17 +152,9 @@ sub Options_RunContinue(choice as string, target as object)
     if choice = "details"
         openDetails(item)
     else if choice = "manual"
-        openDetails(item)
-        m.details.visible = false
-        m.ctx.direct = true
-        m.ctx.forceManual = true
-        runDetailAction("play")
+        Continue_Play(item, "manual")
     else if choice = "restart"
-        openDetails(item)
-        m.details.visible = false
-        m.ctx.direct = true
-        m.ctx.restartSame = true
-        runDetailAction("restart")
+        Continue_Play(item, "restart")
     else if choice = "watched"
         Cw_MarkWatched(item)
     else if choice = "remove"

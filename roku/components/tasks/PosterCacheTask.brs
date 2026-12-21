@@ -3,6 +3,18 @@ sub init()
 end sub
 
 sub execute()
+    if m.top.checkOnly
+        missing = {}
+        fs = CreateObject("roFileSystem")
+        paths = m.top.checkPaths
+        if fs <> invalid and type(paths) = "roAssociativeArray"
+            for each k in paths
+                if not fs.Exists(paths[k]) then missing[k] = paths[k]
+            end for
+        end if
+        m.top.checkedMissing = missing
+        return
+    end if
     pause = CreateObject("roTimespan")
     while not m.top.quick and pause.TotalMilliseconds() < 4000
         if m.top.cancel then return
