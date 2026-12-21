@@ -21,9 +21,10 @@ function St_Get(key as string, fallback as dynamic) as dynamic
         if not sec.Exists(key) then return fallback
         legacy = ParseJson(sec.Read(key))
         if legacy = invalid then return fallback
-        St_WriteFile("reg_" + key, legacy)
-        sec.Delete(key)
-        sec.Flush()
+        if St_WriteFile("reg_" + key, legacy)
+            sec.Delete(key)
+            sec.Flush()
+        end if
         return legacy
     end if
     hit = St_Memo("get_" + key)
@@ -44,10 +45,13 @@ end function
 sub St_Set(key as string, value as dynamic)
     sec = St_Section()
     if St_Big(key)
-        St_WriteFile("reg_" + key, value)
-        if sec.Exists(key)
-            sec.Delete(key)
-            sec.Flush()
+        if St_WriteFile("reg_" + key, value)
+            if sec.Exists(key)
+                sec.Delete(key)
+                sec.Flush()
+            end if
+        else
+            print "[Store] persistent write failed; existing registry data retained"
         end if
         return
     end if
@@ -248,6 +252,7 @@ function St_DeleteProfile(pid as string) as boolean
     profiles.Delete(idx)
     St_Set("profiles", profiles)
     St_Remove("addons_" + pid)
+    St_Remove("addonNames_" + pid)
     St_Remove("prefs_" + pid)
     St_Remove("progress_" + pid)
     St_Remove("library_" + pid)
@@ -283,6 +288,27 @@ function St_Addons() as object
         end for
     end if
     return clean
+end function
+
+function St_AddonDisplayNames() as object
+    if St_Settings().shared then return []
+    names = St_Get("addonNames_" + St_ActiveProfile().id, invalid)
+    if type(names) <> "roArray" then return []
+    return names
+end function
+
+function St_AddonDisplayName(base as string, fallback as string, names as object) as string
+    clean = St_NormalizeUrl(base)
+    if clean = "" then return fallback
+    for each item in names
+        if type(item) = "roAssociativeArray"
+            if Str_Of(item.url) = clean
+                name = Str_Of(item.name).Trim()
+                if name <> "" then return name
+            end if
+        end if
+    end for
+    return fallback
 end function
 
 sub St_SaveAddons(list as object)
@@ -769,8 +795,16 @@ function St_ToggleLibrary(entry as object) as boolean
     return not found
 end function
 
+' "pt" sozinho (e o que a conta Nuvio costuma trazer) vale como portugues do Brasil, menos
+' num Roku em Portugal. Quem escolhe Portugal na lista grava "pt-PT", que e respeitado.
+function Tmdb_FixPt(code as string) as string
+    if LCase(code) <> "pt" then return code
+    if UCase(Str_Of(CreateObject("roDeviceInfo").GetUserCountryCode())) = "PT" then return "pt-PT"
+    return "pt-BR"
+end function
+
 function Tmdb_Lang() as string
-    raw = Str_Of(St_Pref("tmdbLanguage")).Trim().Replace("_", "-")
+    raw = Tmdb_FixPt(Str_Of(St_Pref("tmdbLanguage")).Trim().Replace("_", "-"))
     if raw = "" then return Tmdb_DefaultLang()
     parts = raw.Split("-")
     out = LCase(parts[0])
@@ -788,8 +822,10 @@ function Tmdb_DefaultLang() as string
     return "en-US"
 end function
 
+' A chave da pessoa vem primeiro; sem ela, vale a do app.
 function Key_Tmdb(integ as object) as string
-    return Str_Of(integ.tmdbKey)
+    if Str_Of(integ.tmdbKey) <> "" then return Str_Of(integ.tmdbKey)
+    return Config_TmdbKey()
 end function
 
 function Key_TraktId(integ as object) as string
@@ -915,12 +951,12 @@ function St_PlayerDefaults() as object
         tmdbLanguage: ""
         showAddonName: false
         showTypeSuffix: true
-        autoplayMode: "manual"
+        autoplayMode: "first"
         autoplayRegex: ""
         autoplayScope: "all"
         autoplayAddons: []
         autoplayTimeout: 3
-        reuseLink: false
+        reuseLink: true
         reuseHours: 24
         loadDetails: true
         audioSafe: true
@@ -1034,6 +1070,9 @@ sub St_MemoSet(key as string, value as dynamic)
     m.stMemo[key] = { ver: ver, val: value }
 end sub
 
+' Build 122: Roku may empty cachefs: at any moment, even with the app open. Collections,
+' progress and library vanished together when it did. Every file now also keeps a copy in
+' tmp:, which lasts while the app is open, and is restored from it.
 function St_ReadFile(name as string) as dynamic
     ver = St_Ver(St_VerField(name))
     if ver >= 0
@@ -1043,38 +1082,52 @@ function St_ReadFile(name as string) as dynamic
     end if
     fs = St_Fs()
     found = invalid
-    for each path in St_FilePaths(name)
+    good = ""
+    source = ""
+    paths = St_FilePaths(name)
+    for each path in paths
         if found = invalid
             text = ""
             if fs = invalid
-                text = ReadAsciiFile(path)
+                text = File_ReadOptional(path)
             else if fs.Exists(path)
                 text = ReadAsciiFile(path)
             end if
             if text <> "" then found = ParseJson(text)
+            if found <> invalid
+                good = text
+                source = path
+            end if
         end if
     end for
+    ' Only a missing file is filled in. One that exists may be in the middle of a write.
+    if found <> invalid and fs <> invalid
+        for each path in paths
+            if path <> source and not fs.Exists(path)
+                if path = paths[0] then print "[Store] restored after the system cache was emptied: "; name
+                WriteAsciiFile(path, good)
+            end if
+        end for
+    end if
     if ver >= 0 then m.stCache[name] = { ver: ver, val: found }
     return found
 end function
 
-sub St_WriteFile(name as string, value as dynamic)
+function St_WriteFile(name as string, value as dynamic) as boolean
     text = FormatJson(value)
-    fs = St_Fs()
+    if text = "" then return false
     done = false
     for each path in St_FilePaths(name)
-        if not done and WriteAsciiFile(path, text)
-            if ReadAsciiFile(path) = text
-                done = true
-            else if fs <> invalid and fs.Exists(path)
-                fs.Delete(path)
-            end if
-        else if fs <> invalid and fs.Exists(path)
-            fs.Delete(path)
+        saved = false
+        if WriteAsciiFile(path, text)
+            if ReadAsciiFile(path) = text then saved = true
         end if
+        ' A failed copy must not survive as older data.
+        if saved then done = true else DeleteFile(path)
     end for
-    St_Bump(name)
-end sub
+    if done then St_Bump(name)
+    return done
+end function
 
 function St_SubDelayClamp(ms as integer) as integer
     if ms > 180000 then return 180000
@@ -1166,6 +1219,17 @@ function St_Link(key as string, maxAgeSeconds as integer) as dynamic
     if maxAgeSeconds > 0 and St_Now() - ToInt(entry.at, 0) > maxAgeSeconds then return invalid
     return entry
 end function
+
+sub St_ForgetLink(key as string, failedUrl as string)
+    if failedUrl = "" then return
+    links = St_Links()
+    entry = links[key]
+    if type(entry) <> "roAssociativeArray" then return
+    if type(entry.stream) <> "roAssociativeArray" then return
+    if Str_Of(entry.stream.url) <> failedUrl then return
+    links.Delete(key)
+    St_WriteFile(St_LinksKey(), links)
+end sub
 
 sub St_SaveBadges(pid as string, rules as object)
     St_WriteFile("badges_" + pid, rules)

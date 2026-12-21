@@ -45,7 +45,7 @@ end function
 
 sub Names_Translate(items as object, net = true as boolean)
     if items.Count() = 0 then return
-    key = Key_Tmdb(St_Integrations())
+    key = Str_Of(St_Integrations().tmdbKey)
     cache = Names_Cache()
     todo = []
     for each it in items

@@ -37,7 +37,7 @@ sub Watch_Init()
         g = m.ovRows.createChild("Group")
         g.translation = [0, r * 108]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/card.9.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.width = 660
         bg.height = 100
         ring = g.createChild("Poster")
@@ -45,7 +45,7 @@ sub Watch_Init()
         ring.translation = [-5, -5]
         ring.width = 670
         ring.height = 110
-        ring.blendColor = "0xE53935FF"
+        ring.blendColor = "0xFFFFFFFF"
         num = g.createChild("Label")
         num.translation = [12, 0]
         num.width = 56
@@ -76,7 +76,7 @@ sub Watch_Init()
         track.translation = [210, 82]
         track.width = 430
         track.height = 4
-        track.color = "0x3A3A44FF"
+        track.color = "0xCCCCCCFF"
         fill = g.createChild("Rectangle")
         fill.translation = [210, 82]
         fill.height = 4
@@ -164,19 +164,21 @@ sub Overlay_Render()
             end if
             node.ring.visible = c.k = m.playingKey
             if vp = m.ovSel
-                node.bg.blendColor = "0xF2F2F7FF"
+                node.bg.uri = "pkg:/images/card.9.png"
+                node.bg.blendColor = "0xE8E8E8FF"
                 node.name.color = "0x111114FF"
-                node.prog.color = "0x3A3A44FF"
-                node.num.color = "0x3A3A44FF"
+                node.prog.color = "0x303030FF"
+                node.num.color = "0x303030FF"
                 node.fill.color = "0x111114FF"
                 node.track.color = "0xC9C9D6FF"
             else
-                node.bg.blendColor = "0x1A1A21E6"
+                node.bg.uri = "pkg:/images/det_glass.9.png"
+                node.bg.blendColor = "0x707070E6"
                 node.name.color = "0xFFFFFFFF"
                 node.prog.color = "0xA9A9B8FF"
                 node.num.color = "0x8E8E9CFF"
                 node.fill.color = "0xFFFFFFFF"
-                node.track.color = "0x3A3A44FF"
+                node.track.color = "0xCCCCCCFF"
             end if
         end if
     end for

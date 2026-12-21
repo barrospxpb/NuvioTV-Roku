@@ -120,6 +120,13 @@ function LA_Load(addons as object, hints as dynamic) as object
             end if
         end for
     end if
+    ' Catalogo adulto nem chega a ser baixado.
+    rules = Adult_Rules()
+    clean = []
+    for each job in jobs
+        if not Adult_Is(rules, job.label) and not Adult_Is(rules, job.id) then clean.Push(job)
+    end for
+    jobs = clean
     diag.catalogs = jobs.Count()
     for page = 0 to 34
         if jobs.Count() = 0 or out.Count() >= 3500 then exit for
@@ -165,6 +172,7 @@ function LA_Load(addons as object, hints as dynamic) as object
                 end if
             else
                 diag.failures = diag.failures + 1
+                diag.partial = true
                 if job.offset = 0 then errors.Push(job.name)
             end if
         end for

@@ -161,7 +161,7 @@ function menuAddons() as object
     if not St_Settings().shared then scope = L("Solo para el perfil ") + St_ActiveProfile().name
     menu = menuOf("Addons", addons.Count().ToStr() + L(" instalados  ·  ") + scope)
     for i = 0 to addons.Count() - 1
-        addEntry(menu, (i + 1).ToStr() + ".  " + addonName(addons[i]), addons[i], { go: "addon", index: i })
+        addEntry(menu, (i + 1).ToStr() + ".  " + addonName(addons[i]), "", { go: "addon", index: i })
     end for
     addEntry(menu, L("+  Agregar addon con el teclado"), L("Escribe la dirección del addon (con o sin /manifest.json)."), { act: "kbAddon" })
     addEntry(menu, L("+  Agregar desde el celular"), L("Más cómodo: pega la dirección desde tu celular."), { go: "phone" })
@@ -172,7 +172,7 @@ function menuAddon(data as object) as object
     addons = St_Addons()
     index = ToInt(data.index, -1)
     if index < 0 or index >= addons.Count() then return goneMenu()
-    menu = menuOf(addonName(addons[index]), addons[index])
+    menu = menuOf(addonName(addons[index]), "")
     addEntry(menu, L("Subir"), L("Los addons de arriba aparecen primero."), { act: "addonMove", delta: -1 })
     addEntry(menu, L("Bajar"), "", { act: "addonMove", delta: 1 })
     addEntry(menu, L("Eliminar"), L("Quita este addon y sus catálogos."), { act: "addonRemove" })

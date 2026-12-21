@@ -21,12 +21,15 @@
     <script type="text/brightscript" uri="pkg:/components/views/NavRail.brs" />
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
     <children>
-        <Poster id="panel" visible="false" width="700" height="1080" uri="pkg:/images/rail_bg.png" loadDisplayMode="scaleToFill" />
-        <Poster id="float" visible="false" translation="[20,28]" width="470" height="1024" uri="pkg:/images/panel.9.png" />
-        <Group id="pill" visible="false" translation="[40,40]">
-            <Poster id="pillBg" height="64" uri="pkg:/images/pill.9.png" />
-            <Poster id="pillIcon" translation="[16,16]" width="32" height="32" />
-            <Label id="pillText" translation="[62,0]" height="64" vertAlign="center" color="0xF2F2F7FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="33" /> </Label>
+        <Group id="panel" visible="false">
+            <Rectangle width="432" height="1080" color="0x0C0C0FFA" />
+        </Group>
+        <Group id="veil" visible="false" />
+        <Group id="frame" />
+        <Group id="pill" visible="false" translation="[36,36]">
+            <Group id="pillBg" />
+            <Poster id="pillIcon" translation="[22,22]" width="40" height="40" />
+            <Label id="pillText" translation="[75,0]" height="84" vertAlign="center" color="0xF2F2F7FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="33" /> </Label>
         </Group>
         <Timer id="pillTimer" duration="3" repeat="false" />
         <Group id="entries" />

@@ -23,34 +23,34 @@ sub build()
         g = m.list.createChild("Group")
         g.translation = [0, y]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/pill.9.png"
-        bg.width = 812
-        bg.height = 72
+        bg.uri = "pkg:/images/det_glass.9.png"
+        bg.width = 940
+        bg.height = 68
         icon = g.createChild("Poster")
         icon.uri = "pkg:/images/s/ic_history_32.png"
         icon.width = 32
         icon.height = 32
-        icon.translation = [24, 20]
+        icon.translation = [24, 18]
         text = g.createChild("Label")
         text.translation = [76, 0]
-        text.width = 712
-        text.height = 72
+        text.width = 840
+        text.height = 68
         text.vertAlign = "center"
         text.font = NV_InterFont("Regular", 33)
         text.font.size = 28
         text.text = q
         xbg = g.createChild("Poster")
-        xbg.uri = "pkg:/images/pill.9.png"
-        xbg.width = 72
-        xbg.height = 72
-        xbg.translation = [828, 0]
+        xbg.uri = "pkg:/images/det_glass.9.png"
+        xbg.width = 68
+        xbg.height = 68
+        xbg.translation = [962, 0]
         x = g.createChild("Poster")
         x.uri = "pkg:/images/s/ic_close_26.png"
         x.width = 26
         x.height = 26
-        x.translation = [851, 23]
+        x.translation = [983, 21]
         m.rows.Push({ query: q, bg: bg, icon: icon, text: text, xbg: xbg, x: x })
-        y = y + 84
+        y = y + 82
     end for
     if m.rowIndex >= m.rows.Count() then m.rowIndex = m.rows.Count() - 1
     if m.rows.Count() = 0 then m.rowIndex = -1
@@ -59,34 +59,27 @@ end sub
 
 sub paint()
     focused = m.top.isInFocusChain()
-    on = focused and m.rowIndex = -1
-    if on
-        m.clearBg.blendColor = "0xFFFFFFFF"
-        m.clearText.color = "0x0C0C0FFF"
-    else
-        m.clearBg.blendColor = "0x1C1C22FF"
-        m.clearText.color = "0xD8D8E0FF"
-    end if
+    Recent_Glass(m.clearBg, focused and m.rowIndex = -1)
+    m.clearText.color = "0xFFFFFFFF"
     for i = 0 to m.rows.Count() - 1
         r = m.rows[i]
         rowOn = focused and i = m.rowIndex
-        if rowOn and m.col = 0
-            r.bg.blendColor = "0xFFFFFFFF"
-            r.text.color = "0x0C0C0FFF"
-            r.icon.blendColor = "0x0C0C0FFF"
-        else
-            r.bg.blendColor = "0x1C1C22FF"
-            r.text.color = "0xD8D8E0FF"
-            r.icon.blendColor = "0x8E8E9CFF"
-        end if
-        if rowOn and m.col = 1
-            r.xbg.blendColor = "0xFFFFFFFF"
-            r.x.blendColor = "0x0C0C0FFF"
-        else
-            r.xbg.blendColor = "0x1C1C22FF"
-            r.x.blendColor = "0x8E8E9CFF"
-        end if
+        Recent_Glass(r.bg, rowOn and m.col = 0)
+        Recent_Glass(r.xbg, rowOn and m.col = 1)
+        r.text.color = "0xFFFFFFFF"
+        r.icon.blendColor = "0xE4E4E4FF"
+        r.x.blendColor = "0xD5D5D5FF"
     end for
+end sub
+
+sub Recent_Glass(bg as object, on as boolean)
+    if on
+        bg.uri = "pkg:/images/det_focus.9.png"
+        bg.blendColor = "0xFFFFFFFF"
+    else
+        bg.uri = "pkg:/images/det_glass.9.png"
+        bg.blendColor = "0xB0B0B0FF"
+    end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

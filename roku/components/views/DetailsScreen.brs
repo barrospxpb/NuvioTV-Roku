@@ -22,9 +22,10 @@ sub init()
     m.top.observeField("visible", "onVisible")
     m.page = m.top.findNode("detailScrollPage")
     m.detailHeader = m.top.findNode("detailScrollHeader")
-    m.detailTransition = m.top.findNode("detailScrollAnimation")
-    m.detailMove = m.top.findNode("detailScrollMove")
-    m.detailFade = m.top.findNode("detailScrollFade")
+    m.detailTransition = m.top.findNode("detailScrollTimer")
+    m.detailTransition.observeField("fire", "Det_TransitionTick")
+    m.detailTransitionClock = CreateObject("roTimespan")
+    m.detailTransitionActive = false
     m.detailScrollTarget = 0
     m.lower = m.top.findNode("lower")
     m.zone = "buttons"
@@ -529,27 +530,58 @@ sub paintLower()
 end sub
 
 sub Det_Transition(target as integer, immediate as boolean)
-    ' Private to DetailsScreen: do not animate or modify the shared Hero component.
-    if target = m.detailScrollTarget and not immediate then return
+    ' The hero stays full-screen; only the lower layer moves.
     previousTarget = m.detailScrollTarget
-    m.detailScrollTarget = target
-    destination = 0.0
-    if target = 0 then destination = 1.0
-    fromPosition = m.page.translation
-    fromAlpha = m.detailHeader.opacity
-    m.detailTransition.control = "stop"
-    ' Preserve the existing instant navigation between lower sections.
-    if immediate or not m.top.visible or (previousTarget <> 0 and target <> 0)
-        m.page.translation = [0, target]
-        m.detailHeader.opacity = destination
+    if target = previousTarget and not immediate
+        if not m.detailTransitionActive then Det_TransitionFinish()
         return
     end if
-    ' Restore the current visual state before starting or reversing a transition.
-    m.page.translation = fromPosition
-    m.detailHeader.opacity = fromAlpha
-    m.detailMove.keyValue = [[fromPosition[0], fromPosition[1]], [0.0, target * 1.0]]
-    m.detailFade.keyValue = [fromAlpha, destination]
+    m.detailScrollTarget = target
+    m.detailTransition.control = "stop"
+    m.detailTransitionActive = false
+    ' Preserve the existing instant navigation between lower sections.
+    if immediate or not m.top.visible or (previousTarget <> 0 and target <> 0)
+        Det_TransitionFinish()
+        return
+    end if
+    ' Reverse from the actual current position and alpha on rapid key presses.
+    m.detailFromY = m.page.translation[1]
+    m.detailFromAlpha = m.detailHeader.opacity
+    m.detailToAlpha = 0.0
+    if target = 0 then m.detailToAlpha = 1.0
+    m.detailHeader.visible = true
+    m.detailTransitionClock.Mark()
+    m.detailTransitionActive = true
     m.detailTransition.control = "start"
+end sub
+
+sub Det_TransitionTick()
+    if not m.detailTransitionActive then return
+    elapsed = m.detailTransitionClock.TotalMilliseconds()
+    if not m.top.visible or elapsed >= 240
+        Det_TransitionFinish()
+        return
+    end if
+    fraction = elapsed / 240.0
+    eased = 1.0 - (1.0 - fraction) * (1.0 - fraction)
+    y = m.detailFromY + (m.detailScrollTarget - m.detailFromY) * eased
+    alpha = m.detailFromAlpha + (m.detailToAlpha - m.detailFromAlpha) * eased
+    m.page.translation = [0.0, y]
+    m.detailHeader.opacity = alpha
+end sub
+
+sub Det_TransitionFinish()
+    m.detailTransitionActive = false
+    m.detailTransition.control = "stop"
+    m.page.translation = [0, m.detailScrollTarget]
+    if m.detailScrollTarget = 0
+        m.detailHeader.opacity = 1.0
+        m.detailHeader.visible = true
+    else
+        ' Explicitly remove every hero child from rendering, including late artwork.
+        m.detailHeader.opacity = 0.0
+        m.detailHeader.visible = false
+    end if
 end sub
 
 sub Seasons_Scroll()
@@ -655,7 +687,7 @@ sub buildButtons()
     for each d in defs
         g = m.buttonRow.createChild("Group")
         pill = g.createChild("Poster")
-        pill.uri = "pkg:/images/det_glass.9.png"
+        pill.uri = "pkg:/images/det_action_graphite.9.png"
         pill.height = 66
         icon = g.createChild("Poster")
         icon.uri = d.icon.Replace("/images/", "/images/s/").Replace(".png", "_36.png")
@@ -713,11 +745,11 @@ sub paint()
     for i = 0 to m.buttons.Count() - 1
         b = m.buttons[i]
         if focused and i = m.index
-            b.pill.uri = "pkg:/images/det_focus.9.png"
+            b.pill.uri = "pkg:/images/det_action_silver.9.png"
             b.icon.blendColor = "0xFFFFFFFF"
             b.label.color = "0xFFFFFFFF"
         else
-            b.pill.uri = "pkg:/images/det_glass.9.png"
+            b.pill.uri = "pkg:/images/det_action_graphite.9.png"
             b.icon.blendColor = "0xFFFFFFFF"
             b.label.color = "0xFFFFFFFF"
         end if
@@ -1410,7 +1442,6 @@ function Det_Production(ex as object, y as integer) as integer
     Det_Head(L("Ficha de producción"), y)
     group = m.lower.createChild("Group")
     group.translation = [120, y + 58]
-    bg = Det_Glass(group, 0, 0, 1680, 330)
     parts = []
     if Str_Of(ex.crew) <> "" then parts.Push(ex.crew)
     if Str_Of(ex.releaseInfo) <> "" then parts.Push(L("Año") + ": " + ex.releaseInfo)
@@ -1420,15 +1451,20 @@ function Det_Production(ex as object, y as integer) as integer
         if type(m.wikiResult.lines) = "roArray" then parts.Append(m.wikiResult.lines)
     end if
     if parts.Count() = 0 then parts.Push(L("Información no disponible"))
-    label = Det_Label(group, parts.Join(Chr(10)), 28, 20, 1624, 230, 26, "Regular")
+    bg = Det_Glass(group, 0, 0, 1680, 330)
+    label = Det_Label(group, parts.Join(Chr(10)), 28, 24, 1624, 0, 26, "Regular")
     label.wrap = true
     label.maxLines = 7
-    m.wikiLabel = Det_Label(group, L("Datos adicionales · Wikidata"), 28, 270, 1624, 42, 22, "Medium")
+    textH = Int(label.boundingRect().height)
+    if textH < 34 then textH = 34
+    boxH = textH + 24 + 14 + 42 + 14
+    bg.height = boxH
+    m.wikiLabel = Det_Label(group, L("Datos adicionales · Wikidata"), 28, textH + 38, 1624, 42, 22, "Medium")
     if m.wikiResult <> invalid
         if m.wikiResult.ok = false then m.wikiLabel.text = L("Wikidata no disponible")
     end if
-    m.sections.Push({ id: "production", group: group, nodes: [{ ring: Det_Ring(group, 0, 0, 1680, 330) }], index: 0, step: 0, y: y })
-    return y + 440
+    m.sections.Push({ id: "production", group: group, nodes: [{ ring: Det_Ring(group, 0, 0, 1680, boxH) }], index: 0, step: 0, y: y })
+    return y + boxH + 110
 end function
 
 sub Det_WikiStart()

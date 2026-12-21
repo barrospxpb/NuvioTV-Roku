@@ -12,6 +12,7 @@ sub showPage(name as string)
     m.homePage.visible = name = "home"
     m.searchPage.visible = name = "search"
     m.discoverPage.visible = name = "discover"
+    if name <> "discover" and m.discoverPane.active then Disc_Leave()
     m.libraryPage.visible = name = "library" or name = "folder"
     if name <> "library" then m.libraryView.visible = false
     if name <> "folder" then m.folderReturnLibrary = false
@@ -99,8 +100,7 @@ sub focusPage()
     else if m.page = "folder"
         if m.libraryRows.visible
             if Bool_Of(m.folderPaged, false) and Bool_Of(m.folderHeader, false) and m.folderTabs.Count() > 0
-                m.top.findNode("folderTabs").setFocus(true)
-                Folder_PaintTabs()
+                m.folderBar.setFocus(true)
             else
                 m.libraryRows.setFocus(true)
             end if
@@ -157,11 +157,11 @@ sub applyRowSizes(rows as object)
             shape = "poster"
             if root <> invalid and i < root.getChildCount() and root.getChild(i).hasField("shape") then shape = Str_Of(root.getChild(i).shape)
             if shape = "landscape"
-                sizes[i] = [340, 192]
+                sizes[i] = [339, 192]
             else if shape = "square"
                 sizes[i] = [240, 240]
             else
-                sizes[i] = [200, 300]
+                sizes[i] = [198, 297]
             end if
             if root <> invalid and i < root.getChildCount() then root.getChild(i).labels = false
             heights[i] = sizes[i][1] + 30
@@ -431,11 +431,16 @@ sub Grid_SeeAll(tile as object)
     key = Str_Of(tile.gridKey)
     title = ""
     if m.gridFull <> invalid and m.gridFull.DoesExist(key) then title = m.gridFull[key].title
+    ' Build 125: same heading as the Home row (clean, with the tree), not the raw catalog name.
+    homeRow = tile.getParent()
+    if title = "" and homeRow <> invalid then title = Str_Of(homeRow.title)
     if type(m.catalogs) = "roArray"
         for each c in m.catalogs
             if type(c) = "roAssociativeArray" and Str_Of(c.key) = key
                 if title = "" then title = Str_Of(c.name)
-                source = { provider: "addon", base: Str_Of(c.base), type: Str_Of(c.kind), catalogId: Str_Of(c.id), title: title, skip: Bool_Of(c.skip, false), filter: Str_Of(c.filter) }
+                ' The small line below uses a font without the tree.
+                plain = title.Replace(Chr(164), "").Trim()
+                source = { provider: "addon", base: Str_Of(c.base), type: Str_Of(c.kind), catalogId: Str_Of(c.id), title: plain, skip: Bool_Of(c.skip, false), filter: Str_Of(c.filter) }
                 Folder_Open(title, { title: title, sources: [source] })
                 return
             end if
@@ -473,14 +478,29 @@ sub refreshContinueRow()
     at = 0
     first = root.getChild(0)
     if first <> invalid and first.id = "herocar" then at = 1
-    while root.getChildCount() > at and Cw_IsRow(root.getChild(at))
-        root.removeChildIndex(at)
+    ' Build 121: keep the viewer's place when these rows change above the focused one.
+    focus = m.homeRows.rowItemFocused
+    before = 0
+    while root.getChildCount() > at + before and Cw_IsRow(root.getChild(at + before))
+        before = before + 1
     end while
     rows = Content_ContinueRows()
-    for i = rows.Count() - 1 to 0 step -1
-        root.insertChild(rows[i], at)
-    end for
+    if rows.Count() = before
+        for i = 0 to before - 1
+            root.replaceChild(rows[i], at + i)
+        end for
+    else
+        for i = 1 to before
+            root.removeChildIndex(at)
+        end for
+        for i = rows.Count() - 1 to 0 step -1
+            root.insertChild(rows[i], at)
+        end for
+    end if
     applyRowSizes(m.homeRows)
+    if rows.Count() <> before and type(focus) = "roArray" and focus.Count() >= 2 and focus[0] >= at + before and focus[0] > 0
+        m.homeRows.jumpToRowItem = [focus[0] + rows.Count() - before, focus[1]]
+    end if
     if root.getChildCount() > 0 and not m.emptyState.visible then m.homeRows.visible = true
 end sub
 
@@ -493,6 +513,12 @@ sub buildLibrary()
     m.libraryGrid = false
     Grid_Layout()
     root = CreateObject("roSGNode", "ContentNode")
+    libPid = St_ActiveProfile().id
+    if type(m.stCache) = "roAssociativeArray"
+        m.stCache.Delete("reg_library_" + libPid)
+        m.stCache.Delete("collections_" + libPid)
+        m.stCache.Delete("tlib_" + libPid)
+    end if
     saved = St_Library()
     rows = []
     source = Track_LibSource(St_Integrations())
@@ -575,6 +601,36 @@ sub buildLibrary()
     m.libraryView.data = root
     m.libraryView.visible = true
     if source = "" and saved.Count() = 0 then Lib_TryRecover()
+    pendingSync = m.accountTask <> invalid or m.libraryReadTask <> invalid or m.pushTask <> invalid or m.progressTask <> invalid
+    m.libraryView.syncPending = pendingSync
+    if pendingSync and (saved.Count() = 0 or root.getChildCount() = 0) then Lib_WaitForSync()
+end sub
+
+sub Lib_WaitForSync()
+    if m.libWaitTimer = invalid
+        m.libWaitTimer = m.top.createChild("Timer")
+        m.libWaitTimer.duration = 2
+        m.libWaitTimer.repeat = true
+        m.libWaitTimer.observeField("fire", "onLibWaitTimer")
+    end if
+    if Bool_Of(m.libWaitActive, false) then return
+    m.libWaitActive = true
+    m.libWaitCount = 0
+    m.libWaitTimer.control = "start"
+end sub
+
+sub onLibWaitTimer()
+    m.libWaitCount = ToInt(m.libWaitCount, 0) + 1
+    waiting = m.accountTask <> invalid or m.libraryReadTask <> invalid or m.pushTask <> invalid or m.progressTask <> invalid
+    blocked = waiting or overlayOpen() or m.busy
+    if m.page <> "library" or m.libWaitCount >= 15 or not blocked
+        m.libWaitTimer.control = "stop"
+        m.libWaitActive = false
+        if m.page = "library"
+            m.libraryView.syncPending = false
+            if not blocked then buildLibrary()
+        end if
+    end if
 end sub
 
 ' One read-only recovery attempt per profile/session, using the existing Nuvio library RPC.
@@ -582,7 +638,7 @@ end sub
 sub Lib_TryRecover()
     if m.libraryReadTask <> invalid or m.accountTask <> invalid or m.pushTask <> invalid or m.progressTask <> invalid then return
     integ = St_Integrations()
-    if Str_Of(integ.nuvioAccess) = "" or not Nuvio_Configured(integ) then return
+    if Str_Of(integ.nuvioAccess) = "" or Str_Of(integ.nuvioUrl) = "" or Str_Of(integ.nuvioKey) = "" then return
     p = St_ActiveProfile()
     idx = ToInt(p.remote, 0)
     if idx <= 0 then return
@@ -607,6 +663,7 @@ sub onLibraryRecovered(event as object)
     r = task.result
     token = m.libraryReadToken
     m.libraryReadToken = invalid
+    if m.page = "library" then Lib_WaitForSync()
     if r = invalid or not Bool_Of(r.ok, false) then return
     if type(r.items) <> "roArray" or r.items.Count() = 0 then return
     p = St_ActiveProfile()
@@ -618,6 +675,7 @@ sub onLibraryRecovered(event as object)
     pending = St_Get("libops_" + p.id, invalid)
     if type(pending) = "roArray" and pending.Count() > 0 then return
     St_Set("library_" + p.id, r.items)
+    print "[Library] recovered saved items="; r.items.Count()
     if m.page = "library" and not overlayOpen() and not m.busy then buildLibrary()
 end sub
 
@@ -757,6 +815,7 @@ sub onSearchText()
         m.lastQuery = ""
         m.searchRows.content = CreateObject("roSGNode", "ContentNode")
         m.searchRows.visible = false
+        m.searchResultsHeading.visible = false
         Recent_Refresh()
         Search_Idle()
         return
@@ -787,6 +846,7 @@ sub runSearch(query as string)
         m.searchTask.control = "STOP"
     end if
     m.recent.visible = false
+    m.searchResultsHeading.visible = false
     m.searchRoot = CreateObject("roSGNode", "ContentNode")
     m.searchRows.content = m.searchRoot
     m.searchRows.visible = false
@@ -806,10 +866,13 @@ sub onSearchRow(event as object)
     if m.searchTask = invalid or not task.isSameNode(m.searchTask) then return
     row = task.row
     if row = invalid then return
+    if row.hasField("labels") then row.labels = true else row.addFields({ labels: true })
     m.searchRoot.appendChild(row)
     if not m.searchRows.visible
         m.searchRows.content = m.searchRoot
         m.searchRows.visible = true
+        m.searchResultsHeading.text = L("Resultados para ") + Chr(34) + m.lastQuery + Chr(34)
+        m.searchResultsHeading.visible = true
         m.searchStatus.visible = false
         if m.searchFocus = "results" and m.page = "search" and m.area = "page" and not overlayOpen() then m.searchRows.setFocus(true)
     end if
@@ -839,27 +902,27 @@ sub Folder_Reset()
     m.folderMore = false
     m.folderFetching = true
     m.folderHeader = false
-    Folder_StopArtwork()
+    Pane_Stop()
     m.folderBrandUri = ""
-    m.top.findNode("folderClockTimer").control = "stop"
+    m.folderPane.active = false
+    m.folderPane.data = {}
     oldTask = m.folderTask
     m.folderTask = invalid
     if oldTask <> invalid
         oldTask.unobserveField("content")
         oldTask.control = "STOP"
     end if
-    host = m.top.findNode("folderTabs")
     if wasPaged
-        if m.libraryRows.isInFocusChain() or host.isInFocusChain() then Focus_Scene()
+        if m.libraryRows.isInFocusChain() or m.folderBar.isInFocusChain() then Focus_Scene()
         m.libraryRows.visible = false
         m.libraryRows.content = invalid
-        m.top.findNode("folderArt").uri = ""
         m.top.findNode("folderBrand").uri = ""
         m.top.findNode("folderStatus").text = ""
     end if
     m.folderTabs = []
     m.folderTabAt = 0
-    if host.getChildCount() > 0 then host.removeChildrenIndex(host.getChildCount(), 0)
+    m.folderBar.visible = false
+    m.folderTotals = {}
     m.folderSources = []
     m.folderSeen = {}
     m.folderPending = []
@@ -889,9 +952,8 @@ sub Folder_Open(title as string, folder as object)
     end for
     if m.folderSources.Count() = 0 then return
     m.folderPaged = true
-    m.folderHeader = true
-    Folder_Clock()
-    m.top.findNode("folderClockTimer").control = "start"
+    m.folderHeader = false
+    m.folderPane.active = true
     Folder_Select(0)
 end sub
 
@@ -904,7 +966,7 @@ sub Folder_Select(index as integer)
         oldTask.unobserveField("content")
         oldTask.control = "STOP"
     end if
-    Folder_StopArtwork()
+    Pane_Stop()
     m.folderIndex = index
     m.folderSkip = 0
     m.folderSeen = {}
@@ -914,33 +976,20 @@ sub Folder_Select(index as integer)
     m.folderFetching = true
     m.folderGrid = true
     m.libraryGrid = true
-    m.libraryRows.translation = [152, 260]
-    m.libraryRows.itemSize = [1150, 330]
+    m.libraryRows.translation = [150, 231]
+    m.libraryRows.itemSize = [1152, 330]
+    m.libraryRows.rowItemSpacing = [[27, 0]]
+    m.libraryRows.focusXOffset = [9]
     m.libraryRows.numRows = 2
     m.libraryRows.rowFocusAnimationStyle = "floatingFocus"
     m.libraryRows.content = CreateObject("roSGNode", "ContentNode")
-    panel = m.top.findNode("folderPanel")
-    panel.visible = true
-    heading = m.top.findNode("folderHeading")
-    brand = m.top.findNode("folderBrand")
-    heading.text = m.folderTitle
-    heading.visible = true
-    brand.visible = false
-    Folder_BrandLayout(brand)
-    onFolderBrandStatus()
-    m.top.findNode("folderGlow").blendColor = Folder_BrandColor(m.folderTitle)
-    src = m.folderSources[index]
-    name = Str_Of(src.title)
-    if name = "" then name = TypePlural(Str_Of(src["type"]))
-    m.top.findNode("folderSource").text = name
+    m.top.findNode("folderPanel").visible = true
+    m.folderPane.data = {}
+    m.top.findNode("folderHeading").text = m.folderTitle
+    Folder_BrandLayout(m.top.findNode("folderBrand"))
     Folder_BuildTabs()
     if m.folderTabs.Count() = 0 then m.folderHeader = false
-    m.top.findNode("folderArt").uri = ""
-    m.top.findNode("folderArt").visible = false
-    m.top.findNode("folderItemTitle").visible = true
-    m.top.findNode("folderItemTitle").text = ""
-    m.top.findNode("folderMeta").text = ""
-    m.top.findNode("folderDesc").text = ""
+    onFolderBrandStatus()
     m.area = "page"
     showPage("folder")
     m.folderFetching = false
@@ -969,7 +1018,8 @@ end sub
 sub Folder_Fetch()
     if not Bool_Of(m.folderPaged, false) or Bool_Of(m.folderFetching, false) or not Bool_Of(m.folderMore, false) then return
     m.folderFetching = true
-    m.top.findNode("folderStatus").text = L("Cargando...")
+    ' O aviso fica no meio da grade: so quando ela ainda esta vazia.
+    if m.libraryRows.content = invalid or m.libraryRows.content.getChildCount() = 0 then m.top.findNode("folderStatus").text = L("Cargando...")
     task = CreateObject("roSGNode", "CatalogTask")
     task.baseManifests = m.manifests
     task.folder = { title: m.folderTitle, grid: true, pageSkip: m.folderSkip, sources: [m.folderSources[m.folderIndex]] }
@@ -1041,6 +1091,10 @@ sub Folder_Append()
     end if
     if root.getChildCount() = 0
         m.top.findNode("folderStatus").text = L("No se encontró contenido")
+        if m.folderTabs.Count() > 0 and not Bool_Of(m.folderHeader, false)
+            m.folderHeader = true
+            if m.area = "page" and not overlayOpen() and not m.busy then m.folderBar.setFocus(true)
+        end if
     else
         m.top.findNode("folderStatus").text = ""
         applyRowSizes(m.libraryRows)
@@ -1050,6 +1104,7 @@ sub Folder_Append()
         end if
     end if
     m.folderFetching = false
+    if not Bool_Of(m.folderMore, false) and m.folderPending.Count() = 0 then Folder_SetTotal()
     Folder_Paint()
     if wasEmpty and root.getChildCount() > 0 and root.getChildCount() <= 2 and m.folderPending.Count() = 0 then Folder_Fetch()
 end sub
@@ -1072,132 +1127,58 @@ sub Folder_Focus()
 end sub
 
 sub Folder_Paint()
-    if not Bool_Of(m.folderPaged, false) or m.page <> "folder" then return
-    focus = m.libraryRows.rowItemFocused
-    root = m.libraryRows.content
-    if root = invalid or type(focus) <> "roArray" or focus.Count() < 2 then return
-    item = getRowItem(m.libraryRows, focus)
-    if item <> invalid
-        d = heroData(item, m.metaCache[item.metaId])
-        logo = Logo_Local(Str_Of(d.logo))
-        art = m.top.findNode("folderArt")
-        label = m.top.findNode("folderItemTitle")
-        label.text = d.title
-        if m.folderArtId <> item.metaId
-            m.folderArtId = item.metaId
-            m.folderArtTimer.control = "stop"
-            if m.folderArtTask <> invalid
-                m.folderArtTask.unobserveField("meta")
-                m.folderArtTask.control = "STOP"
-                m.folderArtTask = invalid
-            end if
-            if item.metaId <> "" and m.metaCache[item.metaId] = invalid then m.folderArtTimer.control = "start"
-        end if
-        if art.uri <> logo
-            label.visible = true
-            art.visible = false
-            art.uri = logo
-        end if
-        onFolderLogoStatus()
-        line = d.metaLine
-        if d.rating <> "" then line = "IMDb " + d.rating + "  ·  " + line
-        m.top.findNode("folderMeta").text = line
-        m.top.findNode("folderDesc").text = d.description
-    end if
+    if m.page = "folder" and Bool_Of(m.folderPaged, false) then Pane_Paint()
 end sub
 
-' Art-only enrichment for the focused collection item; never touches profile data.
-sub Folder_StopArtwork()
-    if m.folderArtTimer <> invalid then m.folderArtTimer.control = "stop"
-    oldArtTask = m.folderArtTask
-    m.folderArtTask = invalid
-    m.folderArtId = ""
-    if oldArtTask <> invalid
-        oldArtTask.unobserveField("meta")
-        oldArtTask.control = "STOP"
-    end if
-end sub
-
-sub onFolderArtTimer()
-    if m.page <> "folder" or not Bool_Of(m.folderPaged, false) or Bool_Of(m.folderLeaving, false) then return
-    if m.area <> "page" or not m.libraryRows.isInFocusChain() then return
-    item = getRowItem(m.libraryRows, m.libraryRows.rowItemFocused)
-    if item = invalid or item.metaId <> m.folderArtId or item.metaId = "" then return
-    if m.metaCache[item.metaId] <> invalid then return
-    if m.folderArtTask <> invalid then return
-    task = CreateObject("roSGNode", "MetaTask")
-    task.manifests = m.manifests
-    task.kind = item.itemType
-    task.metaId = item.metaId
-    task.observeField("meta", "onFolderArtMeta")
-    m.folderArtTask = task
-    task.control = "RUN"
-end sub
-
-sub onFolderArtMeta(event as object)
-    task = event.getRoSGNode()
-    if m.folderArtTask = invalid or not task.isSameNode(m.folderArtTask) then return
-    m.folderArtTask = invalid
-    if m.page <> "folder" or not Bool_Of(m.folderPaged, false) then return
-    if task.metaId <> m.folderArtId then return
-    if task.meta <> invalid then cacheMeta(task.metaId, task.meta)
-    Folder_Paint()
-end sub
-
+' Logo da colecao: sempre inteiro, dentro de um espaco com tamanho maximo.
 sub Folder_BrandLayout(brand as object)
-    brand.uri = ""
-    brand.width = 320
-    brand.height = 100
-    brand.translation = [128, 44]
-    brand.loadWidth = 500
-    brand.loadHeight = 150
+    m.folderBrandBox = [420, 96]
     brandUri = m.folderBrandUri
     name = LCase(m.folderTitle.Trim())
     if name = "netflix"
-        brand.width = 240
-        brand.height = 65
-        brand.translation = [160, 62]
+        m.folderBrandBox = [240, 65]
         brandUri = "pkg:/images/folder_wordmark_netflix.png"
     else if name = "prime video" or name = "amazon prime video" or name = "prime" or name = "amazon prime"
-        brand.width = 250
-        brand.height = 77
-        brand.translation = [160, 56]
+        m.folderBrandBox = [250, 77]
         brandUri = "pkg:/images/folder_wordmark_prime.png"
-    else if Instr(1, name, "globoplay") > 0
-        ' The supplied wordmark has extensive transparent margins. Enlarge the
-        ' original texture within the clipped header, not the grid or tabs.
-        brand.width = 680
-        brand.height = 290
-        brand.translation = [-42, -58]
-        brand.loadWidth = 850
-        brand.loadHeight = 360
     end if
-    brand.uri = brandUri
+    if brand.uri <> brandUri then brand.uri = brandUri
 end sub
 
 sub onFolderBrandStatus()
     art = m.top.findNode("folderBrand")
+    heading = m.top.findNode("folderHeading")
     ready = art.uri <> "" and art.loadStatus = "ready"
     art.visible = ready
-    m.top.findNode("folderHeading").visible = not ready
+    heading.visible = not ready
+    x = 640
+    if ready and m.folderBrandBox <> invalid
+        w = m.folderBrandBox[0]
+        h = m.folderBrandBox[1]
+        bw = art.bitmapWidth
+        bh = art.bitmapHeight
+        if bw > 0 and bh > 0
+            if bw * h > bh * w then h = Int(w * bh / bw) else w = Int(h * bw / bh)
+        end if
+        art.width = w
+        art.height = h
+        art.translation = [160, 102 - Int(h / 2)]
+    else
+        heading.width = 0
+        w = Int(heading.boundingRect().width)
+        limit = 1480
+        if m.folderTabs.Count() > 0 then limit = 800
+        if w > limit then w = limit
+        heading.width = w + 4
+        if 160 + w + 60 > x then x = 160 + w + 60
+    end if
+    x = Int(x / 3) * 3
+    if m.folderBar.translation[0] <> x
+        m.folderBar.translation = [x, 66]
+        m.folderBar.maxWidth = 1680 - x
+        if m.folderTabs.Count() > 0 then Folder_PaintTabs()
+    end if
 end sub
-
-sub onFolderLogoStatus()
-    art = m.top.findNode("folderArt")
-    ready = art.uri <> "" and art.loadStatus = "ready"
-    art.visible = ready
-    m.top.findNode("folderItemTitle").visible = not ready
-end sub
-
-function Folder_BrandColor(title as string) as string
-    name = LCase(title.Trim())
-    if name = "netflix" then return "0x81232DFF"
-    if name = "prime video" or name = "primevideo" then return "0x164C78FF"
-    if name = "disney+" or name = "disney plus" then return "0x213A80FF"
-    if name = "globoplay" then return "0x773235FF"
-    if name = "hbo max" or name = "max" then return "0x493378FF"
-    return "0x303745FF"
-end function
 
 ' Folder-specific header. Use real source types, never invent a catalogue.
 function Folder_SourceKind(src as object) as string
@@ -1218,145 +1199,101 @@ function Folder_SourceKind(src as object) as string
     return ""
 end function
 
-sub Folder_Clock()
-    dt = CreateObject("roDateTime")
-    dt.ToLocalTime()
-    m.top.findNode("folderClock").text = Right("0" + dt.GetHours().ToStr(), 2) + ":" + Right("0" + dt.GetMinutes().ToStr(), 2)
-end sub
-
+' Filmes e Series numa barra so quando ha os dois. Com varios catalogos do mesmo tipo,
+' cada catalogo vira um item da barra, para nenhum ficar escondido.
 sub Folder_BuildTabs()
-    host = m.top.findNode("folderTabs")
-    host.removeChildrenIndex(host.getChildCount(), 0)
-    m.folderTabs = []
-    activeKind = Folder_SourceKind(m.folderSources[m.folderIndex])
-    x = 160
-    countActive = 0
-    countUnknown = 0
-    for each kind in ["movie", "series"]
-        first = -1
-        count = 0
-        for i = 0 to m.folderSources.Count() - 1
-            if Folder_SourceKind(m.folderSources[i]) = kind
-                if first < 0 then first = i
-                count = count + 1
-            end if
-        end for
-        if first >= 0
-            if activeKind = kind then countActive = count
-            label = L("Películas")
-            if kind = "series" then label = L("Series")
-            Folder_Tab(host, x, 168, label, first, kind, activeKind = kind)
-            x = x + 180
-        end if
-    end for
+    counts = { movie: 0, series: 0, other: 0 }
     for each src in m.folderSources
-        if Folder_SourceKind(src) = "" then countUnknown = countUnknown + 1
+        kind = Folder_SourceKind(src)
+        if kind = "" then kind = "other"
+        counts[kind] = counts[kind] + 1
     end for
-    if countActive > 1 or (countUnknown > 0 and m.folderSources.Count() > 1)
-        pickKind = activeKind
-        if countUnknown > 0 then pickKind = ""
-        Folder_Tab(host, x, 318, L("Catálogo") + "  ▾", -1, pickKind, false)
-    else if activeKind <> ""
-        m.top.findNode("folderSource").text = ""
-    end if
+    simple = counts.movie <= 1 and counts.series <= 1 and counts.other = 0
+    order = []
+    for each want in ["movie", "series", "*"]
+        for i = 0 to m.folderSources.Count() - 1
+            kind = Folder_SourceKind(m.folderSources[i])
+            if simple and kind = want then order.Push(i)
+            if not simple and want = "*" then order.Push(i)
+        end for
+    end for
+    m.folderTabs = []
     m.folderTabAt = 0
-    for i = 0 to m.folderTabs.Count() - 1
-        if m.folderTabs[i].selected then m.folderTabAt = i
+    seen = {}
+    for each i in order
+        src = m.folderSources[i]
+        kindName = L("Películas")
+        if Folder_SourceKind(src) = "series" then kindName = L("Series")
+        label = kindName
+        if not simple
+            label = Str_Glyphs(Str_Of(src.title))
+            if label = "" then label = kindName
+            if seen.DoesExist(label) then label = label + " · " + kindName
+            seen[label] = true
+        end if
+        if i = m.folderIndex then m.folderTabAt = m.folderTabs.Count()
+        m.folderTabs.Push({ index: i, label: label })
     end for
-    hint = L("* Catálogo de colección")
-    if m.folderTabs.Count() > 0 then hint = L("Controles de colección")
-    if m.folderTabs.Count() = 0 and m.folderSources.Count() <= 1 then hint = ""
-    m.top.findNode("folderHint").text = hint
+    if m.folderTabs.Count() < 2 then m.folderTabs = []
+    if m.folderTabs.Count() = 2 and m.folderTabs[0].label = L("Películas") and m.folderTabs[1].label = L("Series") then simple = true
+    hint = L("OK Abrir · Atrás")
+    if m.folderTabs.Count() > 0
+        if simple then hint = L("↑ Películas y series · OK Abrir · Atrás") else hint = L("↑ Catálogos · OK Abrir · Atrás")
+    end if
+    m.folderPane.hint = hint
     Folder_PaintTabs()
 end sub
 
-sub Folder_Tab(host as object, x as integer, w as integer, title as string, index as integer, kind as string, selected as boolean)
-    group = host.createChild("Group")
-    group.translation = [x, 193]
-    bg = group.createChild("Poster")
-    bg.width = w
-    bg.height = 46
-    if index >= 0
-        bg.uri = "pkg:/images/lib_glass_selected_168.png"
-        if not selected then bg.uri = "pkg:/images/folder_glass_168.png"
-    else
-        bg.uri = "pkg:/images/lib_glass_glass_318.png"
-    end if
-    focus = group.createChild("Poster")
-    focus.width = w
-    focus.height = 46
-    focus.uri = "pkg:/images/lib_glass_tabfocus_" + w.ToStr() + ".png"
-    if selected then focus.uri = "pkg:/images/lib_glass_focus_168.png"
-    focus.visible = false
-    lab = group.createChild("Label")
-    lab.width = w
-    lab.height = 46
-    lab.horizAlign = "center"
-    lab.vertAlign = "center"
-    lab.font = NV_InterFont("Medium", 23)
-    lab.color = "0xF2F2F2FF"
-    lab.text = title
-    m.folderTabs.Push({ index: index, kind: kind, selected: selected, focus: focus })
+sub Folder_PaintTabs()
+    m.folderBar.visible = m.folderTabs.Count() > 0
+    items = []
+    for each t in m.folderTabs
+        items.Push({ label: t.label, count: Str_Of(m.folderTotals[t.index.ToStr()]) })
+    end for
+    m.folderBar.selected = m.folderTabAt
+    m.folderBar.items = items
 end sub
 
-sub Folder_PaintTabs()
-    if Bool_Of(m.folderLeaving, false) then return
-    if m.folderTabs = invalid then return
-    host = m.top.findNode("folderTabs")
-    for i = 0 to m.folderTabs.Count() - 1
-        m.folderTabs[i].focus.visible = host.hasFocus() and i = m.folderTabAt
-    end for
+' A quantidade so aparece quando a lista daquela aba terminou de carregar.
+sub Folder_SetTotal()
+    key = m.folderIndex.ToStr()
+    total = m.folderSeen.Count().ToStr()
+    if total = "0" or Str_Of(m.folderTotals[key]) = total then return
+    m.folderTotals[key] = total
+    if m.folderTabs.Count() > 0 then Folder_PaintTabs()
+end sub
+
+sub onFolderBar()
+    ev = m.folderBar.event
+    if ev = invalid or Bool_Of(m.folderLeaving, false) or m.page <> "folder" then return
+    if ev.type = "change"
+        if ev.index < m.folderTabs.Count()
+            m.folderHeader = true
+            Folder_Select(m.folderTabs[ev.index].index)
+        end if
+    else if ev.type = "left"
+        focusNav()
+    else if ev.type = "down"
+        root = m.libraryRows.content
+        if root <> invalid and root.getChildCount() > 0
+            m.folderHeader = false
+            m.libraryRows.setFocus(true)
+            Folder_Focus()
+        else if Bool_Of(m.folderFetching, false)
+            ' Ainda carregando: o foco desce sozinho quando os titulos chegarem.
+            m.folderHeader = false
+        end if
+    end if
 end sub
 
 function Folder_HeaderKey(key as string) as boolean
-    if m.folderTabs.Count() = 0 then return false
-    host = m.top.findNode("folderTabs")
-    if host.hasFocus()
-        if key = "left" or key = "right"
-            if key = "left" and m.folderTabAt = 0
-                m.folderHeader = false
-                focusNav()
-            else if key = "left"
-                m.folderTabAt = m.folderTabAt - 1
-            else if m.folderTabAt < m.folderTabs.Count() - 1
-                m.folderTabAt = m.folderTabAt + 1
-            end if
-            Folder_PaintTabs()
-            return true
-        else if key = "down"
-            if m.libraryRows.content = invalid then return true
-            if m.libraryRows.content.getChildCount() = 0 then return true
-            m.folderHeader = false
-            m.libraryRows.setFocus(true)
-            Folder_PaintTabs()
-            Folder_Focus()
-            return true
-        else if key = "OK" or key = "ok"
-            selectedTab = m.folderTabs[m.folderTabAt]
-            if selectedTab.index < 0
-                Folder_PickType(selectedTab.kind)
-            else if not selectedTab.selected
-                Folder_Select(selectedTab.index)
-            else
-                if m.libraryRows.content = invalid then return true
-                if m.libraryRows.content.getChildCount() = 0 then return true
-                m.folderHeader = false
-                m.libraryRows.setFocus(true)
-                Folder_PaintTabs()
-                Folder_Focus()
-            end if
-            return true
-        end if
-    else if key = "up" and m.libraryRows.isInFocusChain()
-        focusedPosition = m.libraryRows.rowItemFocused
-        if type(focusedPosition) <> "roArray" then return false
-        if focusedPosition.Count() = 0 then return false
-        if focusedPosition[0] = 0
-            m.folderHeader = true
-            host.setFocus(true)
-            Folder_PaintTabs()
-            return true
-        end if
+    if key <> "up" or m.folderTabs.Count() = 0 or not m.libraryRows.isInFocusChain() then return false
+    root = m.libraryRows.content
+    if root <> invalid and root.getChildCount() > 0
+        at = m.libraryRows.rowItemFocused
+        if type(at) <> "roArray" or at.Count() = 0 or at[0] > 0 then return false
     end if
-    return false
+    m.folderHeader = true
+    m.folderBar.setFocus(true)
+    return true
 end function

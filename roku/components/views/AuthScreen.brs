@@ -32,11 +32,7 @@ sub render()
     m.cardSub.text = "Escaneie o QR Code com seu celular"
     m.terms.text = "Ao entrar, você concorda com os Termos do Nuvio."
     defs = [{ id: "refresh", label: "Novo QR" }]
-    if m.top.mode = "onboarding"
-        defs.Push({ id: "skip", label: "Continuar sem conta" })
-    else
-        defs.Push({ id: "back", label: "Voltar" })
-    end if
+    if m.top.mode <> "onboarding" then defs.Push({ id: "back", label: "Voltar" })
     buildButtons(defs)
     onHint()
 end sub

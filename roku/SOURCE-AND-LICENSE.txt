@@ -23,3 +23,9 @@ Adaptação independente para SceneGraph, com fontes nativas do Roku.
 Hotfix 07 FIX 01: only icon PNGs adapted from the prior Interface Padrao revision, derived from Nuvio Native Legacy (iqui27), deploy/app/art/icones. See images/LICENSE-LUCIDE.txt for Lucide/Feather license. All poster masks, borders, glass textures, code and layouts restored to the approved Quality Padrao package.
 
 Hotfix 08 unificado: adaptação independente da página de detalhes para Roku SceneGraph, inspirada no Nuvio Native Legacy (iqui27). Integra as correções do Hotfix 08 Visual e o layout do Hotfix 08 Legacy. Mantém a licença GPL-3.0 e as atribuições existentes.
+
+Build 124: fonts/InterDisplay-Bold.ttf (Inter, SIL OFL 1.1, ver fonts/InterDisplay-OFL.txt) modificada: o desenho do caractere U+00A4 foi trocado por uma arvore de Natal original deste projeto.
+
+Build 131: aviso AppLaunchComplete e abertura de titulos pela Roku (deep link) adaptados do NuvioTVSmart-Roku 0.2.1 (Esmequiinn), GPL-3.0 — https://github.com/Esmequiinn/NuvioTVSmart-Roku. Arquivos: source/main.brs, components/MainScene.brs.
+
+Build 132: esta distribuicao para Roku e feita por barrospxpb (https://github.com/barrospxpb/NuvioTV-Roku), sobre os projetos citados acima.

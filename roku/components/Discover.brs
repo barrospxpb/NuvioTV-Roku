@@ -1,5 +1,7 @@
 sub Disc_Setup()
     m.discoverPage = m.top.findNode("discoverPage")
+    m.discoverPane = m.top.findNode("discoverPane")
+    m.discoverTypes = m.top.findNode("discoverTypes")
     m.discoverBar = m.top.findNode("discoverBar")
     m.discoverRows = m.top.findNode("discoverRows")
     m.discoverStatus = m.top.findNode("discoverStatus")
@@ -10,12 +12,20 @@ sub Disc_Setup()
     m.recent = m.top.findNode("recentSearches")
     m.discoverButtonText.font.size = 28
     m.discoverButtonText.text = L("Descubrir")
-    m.top.findNode("discoverHeading").text = L("Descubrir")
+    heading = m.top.findNode("discoverHeading")
+    heading.text = L("Descubrir")
+    x = 160 + Int(heading.boundingRect().width) + 80
+    if x < 560 then x = 560
+    x = Int(x / 3) * 3
+    m.discoverTypes.translation = [x, 60]
+    m.discoverTypes.maxWidth = 1680 - x
+    m.discoverPane.hint = L("↑ Géneros · OK Abrir · Atrás")
     m.discoverRows.observeField("rowItemSelected", "onRowSelected")
     m.discoverRows.observeField("rowItemFocused", "onDiscoverFocused")
+    m.discoverTypes.observeField("event", "onDiscoverTypes")
     m.discoverBar.observeField("event", "onDiscoverBar")
     m.recent.observeField("event", "onRecentEvent")
-    m.disc = { ready: false, cats: [], kind: "", catKey: "", genre: "", items: [], skip: 0, more: false, loading: false, sig: "" }
+    m.disc = { ready: false, types: [], typeAt: 0, genreAt: 0, cat: invalid, items: [], skip: 0, more: false, loading: false, sig: "" }
     Disc_Location()
 end sub
 
@@ -34,109 +44,305 @@ end sub
 
 sub Disc_ButtonPaint(on as boolean)
     if on
+        m.discoverButtonBg.uri = "pkg:/images/det_focus.9.png"
         m.discoverButtonBg.blendColor = "0xFFFFFFFF"
-        m.discoverButtonText.color = "0x0C0C0FFF"
-        m.discoverButtonIcon.blendColor = "0x0C0C0FFF"
     else
-        m.discoverButtonBg.blendColor = "0x1C1C22FF"
-        m.discoverButtonText.color = "0xF2F2F7FF"
-        m.discoverButtonIcon.blendColor = "0xD8D8E0FF"
+        m.discoverButtonBg.uri = "pkg:/images/det_glass.9.png"
+        m.discoverButtonBg.blendColor = "0xB0B0B0FF"
     end if
+    m.discoverButtonText.color = "0xFFFFFFFF"
+    m.discoverButtonIcon.blendColor = "0xE4E4E4FF"
 end sub
 
 sub Disc_Show()
     cats = []
+    keys = []
     if type(m.catalogs) = "roArray"
         for each c in m.catalogs
-            if type(c) = "roAssociativeArray" and Str_Of(c.base) <> "" and Str_Of(c.id) <> "" then cats.Push(c)
+            if type(c) = "roAssociativeArray" and Str_Of(c.base) <> "" and Str_Of(c.id) <> ""
+                cats.Push(c)
+                keys.Push(Str_Of(c.key))
+            end if
         end for
     end if
-    keys = []
-    for each c in cats
-        keys.Push(Str_Of(c.key))
-    end for
+    m.discoverPane.active = true
     sig = keys.Join("|")
-    if m.disc.ready and sig = m.disc.sig
-        Disc_Chips()
+    if m.disc.ready and sig = m.disc.sig and m.disc.items.Count() > 0
+        Pane_Paint()
         return
     end if
     m.disc.sig = sig
-    m.disc.cats = cats
     m.disc.ready = true
-    if cats.Count() = 0
-        m.discoverBar.chips = []
+    m.disc.types = Disc_Types(cats)
+    m.disc.typeAt = 0
+    m.discoverTypes.visible = m.disc.types.Count() > 0
+    if m.disc.types.Count() = 0
+        m.discoverBar.visible = false
         m.discoverRows.content = invalid
         m.discoverRows.visible = false
+        m.discoverPane.data = {}
         m.discoverStatus.text = L("No hay catálogos cargados. Primero agrega un addon con catálogos.")
         m.discoverStatus.visible = true
         return
     end if
-    saved = Str_Of(St_Get("discoverCat_" + St_ActiveProfile().id, ""))
-    pick = cats[0]
-    for each c in cats
-        if c.key = saved then pick = c
+    items = []
+    for each t in m.disc.types
+        items.Push({ label: t.label })
     end for
-    m.disc.kind = Str_Of(pick.kind)
-    m.disc.catKey = pick.key
-    m.disc.genre = ""
-    Disc_Chips()
-    Disc_Load(true)
+    m.discoverTypes.selected = 0
+    m.discoverTypes.items = items
+    Disc_PickType(0)
 end sub
 
-function Disc_Catalog() as dynamic
-    for each c in m.disc.cats
-        if c.key = m.disc.catKey then return c
-    end for
-    return invalid
+sub Disc_Leave()
+    Pane_Stop()
+    m.discoverPane.active = false
+end sub
+
+' Junta os tipos repetidos: "movie", "Filmes" e "film" sao a mesma aba. TV ao vivo fica de fora.
+function Disc_KindOf(cat as object) as string
+    k = LCase(Str_Of(cat.kind))
+    if k = "movie" or k = "movies" or k = "film" or k = "filme" or k = "filmes" or k = "películas" then return "movie"
+    if k = "series" or k = "séries" or k = "serie" or k = "série" or k = "show" or k = "shows" then return "series"
+    if k = "anime" or k = "animes" then return "anime"
+    if k = "tv" or k = "channel" or k = "channels" or k = "live" or k = "iptv" then return ""
+    id = LCase(Str_Of(cat.id))
+    if Instr(1, id, ".movie.") > 0 or Right(id, 6) = "_movie" then return "movie"
+    if Instr(1, id, ".series.") > 0 or Instr(1, id, ".tv.") > 0 or Right(id, 7) = "_series" then return "series"
+    return ""
 end function
 
-function Disc_Kinds() as object
+' Generos que servem de aba (sem "None", anos nem numeros).
+function Disc_GenreList(cat as object) as object
     out = []
-    seen = {}
-    for each c in m.disc.cats
-        k = Str_Of(c.kind)
-        if not seen.DoesExist(k)
-            seen[k] = true
-            out.Push(k)
+    if type(cat.genres) <> "roArray" then return out
+    if Str_Of(cat.filter) <> "" and Str_Of(cat.filter) <> "genre" then return out
+    for each g in cat.genres
+        name = LCase(g)
+        if name <> "none" and name <> "all" and name <> "todos" and name <> "nenhum" and Val(g) = 0 then out.Push(g)
+    end for
+    return out
+end function
+
+' Quanto maior, mais o catalogo parece ser o principal do tipo.
+function Disc_Score(cat as object, forGenres as boolean) as integer
+    text = LCase(Str_Of(cat.id) + " " + Str_Of(cat.name))
+    score = 0
+    if Bool_Of(cat.skip, false) then score = score + 10
+    if Instr(1, text, "discover.") > 0 or Instr(1, text, "streaming.") > 0 or Instr(1, text, "mdblist") > 0 then score = score - 40
+    for each w in ["year", "language", "idioma", "search", "busca", "calendar", "watchlist", "favorit"]
+        if Instr(1, text, w) > 0 then score = score - 60
+    end for
+    if forGenres
+        for each w in ["gêner", "géner", "gener", "genre"]
+            if Instr(1, text, w) > 0
+                score = score + 40
+                exit for
+            end if
+        end for
+        n = Disc_GenreList(cat).Count()
+        if n > 20 then n = 20
+        score = score + n
+    end if
+    for each w in ["trending", "em alta", "tendencia", "tendência", "popular", ".top", "top "]
+        if Instr(1, text, w) > 0
+            score = score + 25
+            exit for
+        end if
+    end for
+    return score
+end function
+
+function Disc_Types(cats as object) as object
+    out = []
+    for each kind in ["movie", "series", "anime"]
+        hot = invalid
+        hotScore = 0
+        byGenre = invalid
+        genreScore = 0
+        for each c in cats
+            if Disc_KindOf(c) = kind
+                if not Bool_Of(c.needsExtra, false)
+                    s = Disc_Score(c, false)
+                    if hot = invalid or s > hotScore
+                        hot = c
+                        hotScore = s
+                    end if
+                end if
+                if Disc_GenreList(c).Count() > 1
+                    s = Disc_Score(c, true)
+                    if byGenre = invalid or s > genreScore
+                        byGenre = c
+                        genreScore = s
+                    end if
+                end if
+            end if
+        end for
+        if hot <> invalid or byGenre <> invalid
+            label = "Anime"
+            if kind = "movie" then label = L("Películas")
+            if kind = "series" then label = L("Series")
+            tabs = []
+            if hot <> invalid then tabs.Push({ label: L("En alta"), genre: "", cat: hot })
+            if byGenre <> invalid
+                for each g in Disc_MainGenres(Disc_GenreList(byGenre))
+                    tabs.Push({ label: g.label, genre: g.genre, cat: byGenre })
+                end for
+            end if
+            out.Push({ id: kind, label: label, tabs: tabs })
+            a = "-"
+            b = "-"
+            if hot <> invalid then a = Str_Of(hot.name) + " (" + Str_Of(hot.id) + ")"
+            if byGenre <> invalid then b = Str_Of(byGenre.name) + " (" + Str_Of(byGenre.id) + ")"
+            print "[Discover] "; kind; " em alta="; a; " generos="; b; " abas="; tabs.Count()
         end if
     end for
     return out
 end function
 
-sub Disc_Chips()
-    cat = Disc_Catalog()
-    if cat = invalid then return
-    chips = [{ id: "type", label: L("Tipo"), value: TypePlural(m.disc.kind) }]
-    chips.Push({ id: "catalog", label: L("Catálogo"), value: Str_Glyphs(Str_Of(cat.name)) })
-    if type(cat.genres) = "roArray" and cat.genres.Count() > 0
-        if Bool_Of(cat.needsExtra, false) and m.disc.genre = "" then m.disc.genre = cat.genres[0]
-        g = m.disc.genre
-        if g = "" then g = L("Predeterminado")
-        chips.Push({ id: "genre", label: Disc_FilterLabel(cat), value: Str_Glyphs(g) })
+' Os generos principais, na ordem em que aparecem na barra. O primeiro nome e o mostrado em
+' portugues; os outros sao os que os addons usam para o mesmo genero.
+function Disc_GenreTable() as object
+    return [
+        ["Ação", "ação", "action", "acción", "action & adventure", "ação e aventura", "action e aventura"]
+        ["Comédia", "comédia", "comedy", "comedia"]
+        ["Drama", "drama"]
+        ["Terror", "terror", "horror"]
+        ["Suspense", "suspense", "thriller"]
+        ["Romance", "romance"]
+        ["Aventura", "aventura", "adventure"]
+        ["Animação", "animação", "animation", "animación"]
+        ["Ficção científica", "ficção científica", "sci-fi", "science fiction", "ciencia ficción", "sci-fi & fantasy", "ficção científica e fantasia"]
+        ["Fantasia", "fantasia", "fantasy", "fantasía"]
+        ["Crime", "crime", "crimen"]
+        ["Mistério", "mistério", "mystery", "misterio"]
+        ["Família", "família", "family", "familia"]
+        ["Infantil", "infantil", "kids", "children", "crianças"]
+        ["Documentário", "documentário", "documentary", "documental"]
+        ["Reality", "reality", "reality-tv", "reality tv", "reality show"]
+        ["Sobrenatural", "sobrenatural", "supernatural"]
+        ["Esportes", "esportes", "esporte", "sports", "sport"]
+        ["Cotidiano", "cotidiano", "slice of life"]
+    ]
+end function
+
+' "Filme · 2024 · Ação, Thriller" vira "Filme · 2024 · Ação, Suspense".
+function Disc_LineGenres(line as string) as string
+    if L("Hoy") <> "Hoje" or line = "" then return line
+    if m.genreMap = invalid
+        m.genreMap = {
+            "action & adventure": "Ação e aventura", "sci-fi & fantasy": "Ficção e fantasia", "war & politics": "Guerra e política", "war": "Guerra"
+            "western": "Faroeste", "history": "História", "music": "Música", "biography": "Biografia", "short": "Curta", "soap": "Novela"
+            "talk": "Entrevistas", "talk show": "Entrevistas", "talk-show": "Entrevistas", "news": "Notícias", "tv movie": "Filme para TV", "martial arts": "Artes marciais"
+        }
+        for each row in Disc_GenreTable()
+            for i = 1 to row.Count() - 1
+                if not m.genreMap.DoesExist(row[i]) then m.genreMap[row[i]] = row[0]
+            end for
+        end for
     end if
-    m.discoverBar.chips = chips
+    parts = line.Split("·")
+    for i = 0 to parts.Count() - 1
+        names = parts[i].Split(",")
+        used = {}
+        out = []
+        for each n in names
+            word = n.Trim()
+            found = m.genreMap[LCase(word)]
+            if found <> invalid then word = found
+            if not used.DoesExist(word) then out.Push(word)
+            used[word] = true
+        end for
+        parts[i] = out.Join(", ")
+    end for
+    return parts.Join("  ·  ")
+end function
+
+function Disc_MainGenres(list as object) as object
+    pt = L("Hoy") = "Hoje"
+    byName = {}
+    for each g in list
+        key = LCase(g.Trim())
+        if not byName.DoesExist(key) then byName[key] = g
+    end for
+    out = []
+    for each line in Disc_GenreTable()
+        for i = 1 to line.Count() - 1
+            if byName.DoesExist(line[i])
+                label = Str_Glyphs(byName[line[i]])
+                if pt then label = line[0]
+                out.Push({ label: label, genre: byName[line[i]] })
+                exit for
+            end if
+        end for
+    end for
+    ' Addon com nomes proprios: mostra os primeiros, como vieram.
+    if out.Count() < 4
+        out = []
+        for each g in list
+            if out.Count() < 16 then out.Push({ label: Str_Glyphs(g), genre: g })
+        end for
+    end if
+    print "[Discover] generos do addon ("; list.Count(); "): "; list.Join(", ")
+    return out
+end function
+
+sub Disc_PickType(at as integer)
+    if at < 0 or at >= m.disc.types.Count() then return
+    m.disc.typeAt = at
+    m.disc.genreAt = 0
+    tabs = m.disc.types[at].tabs
+    items = []
+    for each t in tabs
+        items.Push({ label: t.label })
+    end for
+    m.discoverBar.visible = tabs.Count() > 1
+    if tabs.Count() > 1
+        m.discoverRows.translation = [150, 282]
+        m.discoverStatus.translation = [160, 520]
+        m.discoverPane.topY = 300
+        m.discoverPane.hint = L("↑ Géneros · OK Abrir · Atrás")
+    else
+        ' Sem generos (Anime): a grade sobe para nao sobrar um vao.
+        m.discoverRows.translation = [150, 186]
+        m.discoverStatus.translation = [160, 424]
+        m.discoverPane.topY = 204
+        m.discoverPane.hint = L("OK Abrir · Atrás")
+    end if
+    m.discoverBar.selected = 0
+    m.discoverBar.items = items
+    Disc_Load(true)
 end sub
 
 sub Disc_Load(reset as boolean)
-    cat = Disc_Catalog()
-    if cat = invalid then return
+    if m.disc.typeAt >= m.disc.types.Count() then return
+    kindTab = m.disc.types[m.disc.typeAt]
+    if m.disc.genreAt >= kindTab.tabs.Count() then return
+    pick = kindTab.tabs[m.disc.genreAt]
     if reset
+        Pane_Stop()
         m.disc.items = []
         m.disc.skip = 0
         m.disc.more = true
+        m.disc.cat = pick.cat
+        m.disc.useKind = Str_Of(pick.cat.kind)
         m.discoverRows.content = CreateObject("roSGNode", "ContentNode")
         m.discoverRows.visible = false
+        m.discoverPane.data = {}
         m.discoverStatus.text = L("Cargando...")
         m.discoverStatus.visible = true
     end if
-    if m.discTask <> invalid then m.discTask.unobserveField("result")
+    if m.discTask <> invalid
+        m.discTask.unobserveField("result")
+        m.discTask.control = "STOP"
+    end if
     task = CreateObject("roSGNode", "DiscoverTask")
-    task.base = cat.base
-    task.kind = cat.kind
-    task.catalogId = cat.id
-    if Bool_Of(cat.needsExtra, false) and m.disc.genre = "" and type(cat.genres) = "roArray" and cat.genres.Count() > 0 then m.disc.genre = cat.genres[0]
-    task.genre = m.disc.genre
-    task.filter = Str_Of(cat.filter)
+    task.base = pick.cat.base
+    task.kind = m.disc.useKind
+    if kindTab.id <> "anime" then task.altKind = kindTab.id
+    task.catalogId = pick.cat.id
+    task.genre = pick.genre
+    task.filter = Str_Of(pick.cat.filter)
     task.skip = m.disc.skip
     task.observeField("result", "onDiscoverResult")
     task.control = "RUN"
@@ -163,7 +369,8 @@ sub onDiscoverResult(event as object)
             fresh.Push(it)
         end if
     end for
-    cat = Disc_Catalog()
+    cat = m.disc.cat
+    if Str_Of(r.kind) <> "" then m.disc.useKind = r.kind
     m.disc.skip = m.disc.skip + ToInt(r.count, 0)
     m.disc.more = fresh.Count() > 0 and cat <> invalid and Bool_Of(cat.skip, false)
     Disc_Append(fresh)
@@ -171,8 +378,9 @@ sub onDiscoverResult(event as object)
         m.discoverRows.visible = false
         title = L("No se encontró contenido")
         if Str_Of(r.error) <> "" and Str_Of(r.error) <> "ok" then title = title + chr(10) + Str_Of(r.error)
-        m.discoverStatus.text = title + chr(10) + L("Prueba con otro género o catálogo")
+        m.discoverStatus.text = title + chr(10) + L("Prueba con otro género")
         m.discoverStatus.visible = true
+        if m.discFocus = "rows" then Disc_ToBar()
     end if
 end sub
 
@@ -183,7 +391,7 @@ sub Disc_Append(fresh as object)
         root = CreateObject("roSGNode", "ContentNode")
         m.discoverRows.content = root
     end if
-    perRow = 7
+    perRow = 5
     for each it in fresh
         m.disc.items.Push(it)
         row = invalid
@@ -195,14 +403,11 @@ sub Disc_Append(fresh as object)
     if not m.discoverRows.visible
         m.discoverRows.visible = true
         m.discoverStatus.visible = false
-        sizes = []
-        heights = []
-        for i = 0 to 0
-            sizes.Push([200, 300])
-            heights.Push(340)
-        end for
-        m.discoverRows.rowItemSize = sizes
-        m.discoverRows.rowHeights = heights
+        m.discoverRows.rowItemSize = [[198, 297]]
+        m.discoverRows.rowHeights = [330]
+        m.discoverRows.jumpToRowItem = [0, 0]
+        if m.discFocus = "rows" and m.page = "discover" and m.area = "page" and not overlayOpen() then m.discoverRows.setFocus(true)
+        Pane_Paint()
     end if
 end sub
 
@@ -212,110 +417,59 @@ sub onDiscoverFocused()
     focus = m.discoverRows.rowItemFocused
     root = m.discoverRows.content
     if type(focus) <> "roArray" or root = invalid then return
+    Pane_Paint()
     if focus[0] >= root.getChildCount() - 2 and m.disc.more and not m.disc.loading then Disc_Load(false)
+end sub
+
+sub Disc_ToBar()
+    m.discFocus = "bar"
+    if not m.discoverBar.visible then m.discFocus = "type"
+    if m.page <> "discover" or m.area <> "page" or overlayOpen() then return
+    Disc_Focus()
+end sub
+
+sub Disc_ToRows()
+    m.discFocus = "rows"
+    if m.discoverRows.visible
+        m.discoverRows.setFocus(true)
+        Pane_Paint()
+    else if not Bool_Of(m.disc.loading, false)
+        Disc_ToBar()
+    end if
+end sub
+
+sub onDiscoverTypes()
+    ev = m.discoverTypes.event
+    if ev = invalid or m.page <> "discover" then return
+    if ev.type = "left"
+        focusNav()
+    else if ev.type = "change"
+        Disc_PickType(ev.index)
+    else if ev.type = "down"
+        if m.discoverBar.visible then Disc_ToBar() else Disc_ToRows()
+    end if
 end sub
 
 sub onDiscoverBar()
     ev = m.discoverBar.event
-    if ev = invalid then return
+    if ev = invalid or m.page <> "discover" then return
     if ev.type = "left"
         focusNav()
+    else if ev.type = "change"
+        m.disc.genreAt = ev.index
+        Disc_Load(true)
+    else if ev.type = "up"
+        m.discFocus = "type"
+        m.discoverTypes.setFocus(true)
     else if ev.type = "down"
-        if m.discoverRows.visible and m.discoverRows.content <> invalid and m.discoverRows.content.getChildCount() > 0
-            m.discFocus = "rows"
-            m.discoverRows.setFocus(true)
-        end if
-    else if ev.type = "pick"
-        Disc_Pick(ev.id)
+        Disc_ToRows()
     end if
-end sub
-
-sub Disc_Pick(chip as string)
-    items = []
-    focus = 0
-    title = ""
-    if chip = "type"
-        title = L("Tipo")
-        kinds = Disc_Kinds()
-        for i = 0 to kinds.Count() - 1
-            if kinds[i] = m.disc.kind then focus = i
-            items.Push({ id: kinds[i], label: TypePlural(kinds[i]), checked: kinds[i] = m.disc.kind })
-        end for
-    else if chip = "catalog"
-        title = L("Catálogo")
-        for each c in m.disc.cats
-            if c.kind = m.disc.kind
-                if c.key = m.disc.catKey then focus = items.Count()
-                items.Push({ id: c.key, label: Str_Of(c.name) + "  ·  " + Str_Of(c.addon), checked: c.key = m.disc.catKey })
-            end if
-        end for
-    else if chip = "genre"
-        cat = Disc_Catalog()
-        title = L("Género")
-        if cat <> invalid then title = Disc_FilterLabel(cat)
-        if cat = invalid or not Bool_Of(cat.needsExtra, false) then items.Push({ id: "__all", label: L("Predeterminado"), checked: m.disc.genre = "" })
-        if cat <> invalid and type(cat.genres) = "roArray"
-            for each g in cat.genres
-                if g = m.disc.genre then focus = items.Count()
-                items.Push({ id: g, label: g, checked: g = m.disc.genre })
-            end for
-        end if
-    end if
-    if items.Count() = 0 then return
-    Sheet_Open({ title: title, items: items, focus: focus, style: "cards", width: 760 }, "discoverPick", { chip: chip })
-end sub
-
-function Disc_FilterLabel(cat as object) as string
-    name = Str_Of(cat.filter)
-    if name = "year" then return L("Año")
-    if name = "" or name = "genre" then return L("Género")
-    return UCase(Left(name, 1)) + Mid(name, 2)
-end function
-
-sub Disc_Chosen(chip as string, choice as string)
-    if choice = ""
-        focusCurrent()
-        return
-    end if
-    if chip = "type"
-        if choice <> m.disc.kind
-            m.disc.kind = choice
-            saved = Str_Of(St_Get("discoverCat_" + St_ActiveProfile().id, ""))
-            pick = invalid
-            for each c in m.disc.cats
-                if c.kind = choice and (pick = invalid or c.key = saved) then pick = c
-            end for
-            if pick <> invalid then m.disc.catKey = pick.key
-            m.disc.genre = ""
-            Disc_Chips()
-            Disc_Load(true)
-        end if
-    else if chip = "catalog"
-        if choice <> m.disc.catKey
-            m.disc.catKey = choice
-            m.disc.genre = ""
-            St_Set("discoverCat_" + St_ActiveProfile().id, choice)
-            Disc_Chips()
-            Disc_Load(true)
-        end if
-    else if chip = "genre"
-        g = choice
-        if g = "__all" then g = ""
-        if g <> m.disc.genre
-            m.disc.genre = g
-            Disc_Chips()
-            Disc_Load(true)
-        end if
-    end if
-    m.discFocus = "bar"
-    focusCurrent()
 end sub
 
 function Disc_Key(key as string) as boolean
     if m.discoverRows.isInFocusChain()
         if key = "up"
-            m.discFocus = "bar"
-            m.discoverBar.setFocus(true)
+            Disc_ToBar()
             return true
         end if
         if key = "left" or key = "back"
@@ -339,6 +493,9 @@ end function
 sub Disc_Focus()
     if m.discFocus = "rows" and m.discoverRows.visible
         m.discoverRows.setFocus(true)
+    else if m.discFocus = "type" or not m.discoverBar.visible
+        m.discFocus = "type"
+        m.discoverTypes.setFocus(true)
     else
         m.discFocus = "bar"
         m.discoverBar.setFocus(true)

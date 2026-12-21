@@ -1,8 +1,13 @@
 sub init()
     m.panel = m.top.findNode("panel")
-    m.float = m.top.findNode("float")
+    Nav_Shade()
+    m.veil = m.top.findNode("veil")
+    Nav_Veil()
+    m.frame = m.top.findNode("frame")
+    m.frameFor = ""
     m.pill = m.top.findNode("pill")
-    m.pillBg = m.top.findNode("pillBg")
+    m.pillBg = Nav_Cap(m.top.findNode("pillBg"), 84, 0)
+    Nav_CapSet(m.pillBg, "rail_pill", 84)
     m.pillIcon = m.top.findNode("pillIcon")
     m.pillText = m.top.findNode("pillText")
     m.pillTimer = m.top.findNode("pillTimer")
@@ -16,10 +21,164 @@ sub init()
     paint()
 end sub
 
+' Degrade do fundo do menu em faixas de cor. Com imagem, a Roku a descartava durante
+' o video e, na volta, os nomes apareciam antes do fundo.
+sub Nav_Shade()
+    for x = 432 to 690 step 6
+        alpha = Int(250 * ((697 - x) / 270.0) ^ 1.25 + 0.5)
+        tone = Right("0" + StrI(alpha, 16).Trim(), 2)
+        strip = m.panel.createChild("Rectangle")
+        strip.translation = [x, 0]
+        strip.width = 6
+        strip.height = 1080
+        strip.color = "0x0C0C0F" + tone
+    end for
+end sub
+
+' Tres desenhos: "fixed" (menu fixo), "island" (barra moderna: capsula de vidro com os icones)
+' e "card" (barra oculta: pilula no canto que abre um cartao).
+function Nav_Mode() as string
+    if m.top.collapsed then return "card"
+    if m.top.modern then return "island"
+    return "fixed"
+end function
+
+' Escurece a tela por tras da barra aberta, mais forte na esquerda.
+sub Nav_Veil()
+    for x = 0 to 1890 step 30
+        tone = Right("0" + StrI(Int(16 + 208 * (1 - x / 1920)), 16).Trim(), 2)
+        strip = m.veil.createChild("Rectangle")
+        strip.translation = [x, 0]
+        strip.width = 30
+        strip.height = 1080
+        strip.color = "0x08080A" + tone
+    end for
+end sub
+
+' Capsula em tres imagens (ponta, meio, ponta); a esticada no .9.png fica torta em 720p.
+function Nav_Cap(group as object, h as integer, at as integer) as object
+    c = { group: group, h: h, at: at, art: "", w: -1 }
+    for each side in ["l", "m", "r"]
+        p = group.createChild("Poster")
+        p.width = h / 2
+        p.height = h
+        p.translation = [at, at]
+        c[side] = p
+    end for
+    c.m.translation = [at + h / 2, at]
+    return c
+end function
+
+sub Nav_CapSet(c as object, art as string, w as integer)
+    if c.art <> art
+        c.art = art
+        for each side in ["l", "m", "r"]
+            c[side].uri = "pkg:/images/" + art + "_" + side + ".png"
+        end for
+    end if
+    if c.w = w then return
+    c.w = w
+    c.m.visible = w > c.h
+    if w > c.h then c.m.width = w - c.h
+    c.r.translation = [c.at + w - c.h / 2, c.at]
+end sub
+
+' Lugar da barra e das linhas. Tudo multiplo de 3, exato em 720p.
+sub Nav_Place(mode as string)
+    n = m.defs.Count() - 1
+    if mode = "island"
+        stepY = 90
+        gap = 36
+    else
+        stepY = 84
+        gap = 24
+    end if
+    m.railH = 18 + n * stepY + gap + 72 + 18
+    m.railX = 36
+    m.railY = 36
+    if mode = "island"
+        m.railX = 30
+        m.railY = Int((1080 - m.railH) / 6) * 3
+    end if
+    m.rowY = []
+    for i = 0 to n
+        y = m.railY + 18 + i * stepY
+        if i > 0 then y = y + gap
+        m.rowY.Push(y)
+    end for
+    m.lineY = 18 + 72 + Int((stepY + gap - 72) / 6) * 3
+end sub
+
+' Painel de vidro: cantos em imagem e o meio em faixas de cor (que a Roku nao descarta).
+function Nav_Panel(w as integer, art as string) as object
+    g = m.frame.createChild("Group")
+    g.translation = [m.railX, m.railY]
+    top = g.createChild("Poster")
+    top.uri = "pkg:/images/" + art + "_t.png"
+    top.width = w
+    top.height = 48
+    bottom = g.createChild("Poster")
+    bottom.uri = "pkg:/images/" + art + "_b.png"
+    bottom.width = w
+    bottom.height = 48
+    bottom.translation = [0, m.railH - 48]
+    full = m.railH - 96
+    y = 0
+    while y < full
+        part = 18
+        if y + part > full then part = full - y
+        k = y / full
+        tone = ""
+        for each pair in [[58, 31], [59, 32], [65, 36]]
+            tone = tone + Right("0" + StrI(Int(pair[0] + (pair[1] - pair[0]) * k + 0.5), 16).Trim(), 2)
+        end for
+        strip = g.createChild("Rectangle")
+        strip.translation = [0, 48 + y]
+        strip.width = w
+        strip.height = part
+        strip.color = "0x" + tone + "F5"
+        y = y + part
+    end while
+    for each x in [0, w - 3]
+        side = g.createChild("Rectangle")
+        side.translation = [x, 48]
+        side.width = 3
+        side.height = full
+        side.color = "0xFFFFFF2E"
+    end for
+    inset = 36
+    if w < 200 then inset = 24
+    rule = g.createChild("Rectangle")
+    rule.translation = [inset, m.lineY]
+    rule.width = w - inset * 2
+    rule.height = 3
+    rule.color = "0xFFFFFF1F"
+    return g
+end function
+
+sub Nav_Frame(mode as string, expanded as boolean)
+    tag = mode + m.defs.Count().ToStr()
+    if m.frameFor <> tag
+        m.frameFor = tag
+        m.frame.removeChildrenIndex(m.frame.getChildCount(), 0)
+        m.small = invalid
+        m.wide = invalid
+        if mode <> "fixed"
+            Nav_Place(mode)
+            if mode = "island" then m.small = Nav_Panel(96, "rail_s")
+            m.wide = Nav_Panel(396, "rail_w")
+        end if
+    end if
+    m.veil.visible = expanded and mode <> "fixed"
+    if m.small <> invalid then m.small.visible = not expanded
+    if m.wide <> invalid then m.wide.visible = expanded
+    if m.top.blur then m.frame.opacity = 0.82 else m.frame.opacity = 1
+end sub
+
 sub Nav_Build()
     m.put = {}
     m.entries.removeChildrenIndex(m.entries.getChildCount(), 0)
-    m.defs = [{ id: "profile", label: L("Perfil"), icon: "", y: 56, my: 52 }]
+    m.defs = [{ id: "profile", label: L("Perfil"), icon: "", y: 56 }]
     items = [{ id: "home", label: L("Inicio"), icon: "pkg:/images/ic_home.png" }]
     if m.top.live then items.Push({ id: "live", label: L("En vivo"), icon: "pkg:/images/ic_live.png" })
     items.Push({ id: "search", label: L("Buscar"), icon: "pkg:/images/ic_search.png" })
@@ -27,14 +186,10 @@ sub Nav_Build()
     items.Push({ id: "library", label: L("Biblioteca"), icon: "pkg:/images/ic_library.png" })
     items.Push({ id: "settings", label: L("Ajustes"), icon: "pkg:/images/ic_settings.png" })
     y = 400
-    gap = 104
-    my = 180 + Int((872 - ((items.Count() - 1) * gap + 76)) / 2)
     for each it in items
         it.y = y
-        it.my = my
         m.defs.Push(it)
         y = y + 92
-        my = my + gap
     end for
     m.nodes = []
     for each d in m.defs
@@ -45,6 +200,9 @@ sub Nav_Build()
         pill.width = 76
         pill.height = 76
         pill.visible = false
+        capBox = g.createChild("Group")
+        capBox.visible = false
+        cap = Nav_Cap(capBox, 72, 2)
         icon = invalid
         initial = invalid
         if d.id = "profile"
@@ -87,7 +245,7 @@ sub Nav_Build()
         label.font = NV_InterFont("Bold", 36)
         label.text = d.label
         label.visible = false
-        m.nodes.Push({ group: g, pill: pill, icon: icon, initial: initial, label: label })
+        m.nodes.Push({ group: g, pill: pill, cap: cap, icon: icon, initial: initial, label: label })
     end for
     if m.index <> invalid and m.index >= m.defs.Count() then m.index = m.defs.Count() - 1
     paint()
@@ -112,7 +270,7 @@ sub onPillTimer()
 end sub
 
 sub Nav_Pill(expanded as boolean)
-    show = m.top.modern and not m.top.collapsed and not expanded
+    show = Nav_Mode() = "card" and not expanded
     m.pill.visible = show
     if not show then return
     active = m.top.active
@@ -123,21 +281,24 @@ sub Nav_Pill(expanded as boolean)
         m.pillTimer.control = "start"
     end if
     def = invalid
+    if active = "discover" and not m.top.discover then active = "search"
     for each d in m.defs
         if d.id = active then def = d
     end for
-    if def = invalid then return
+    if def = invalid or def.icon = "" then return
     m.pillIcon.uri = def.icon.Replace("/images/", "/images/s/").Replace(".png", "_40.png")
     m.pillText.text = def.label
-    m.pillText.visible = not m.pillShort
-    width = 64
-    if not m.pillShort
+    ' O nome so aparece no Inicio: nas outras telas ele cobriria o titulo da pagina.
+    named = active = "home" and not m.pillShort
+    m.pillText.visible = named
+    width = 84
+    if named
         textW = m.pillText.boundingRect().width
         if textW <= 0 then textW = Len(def.label) * 16
-        width = 62 + textW + 26
+        width = Int((75 + textW + 32) / 3) * 3
     end if
-    m.pillBg.width = width
-    if m.top.blur then m.pillBg.blendColor = "0x2A2A33D9" else m.pillBg.blendColor = "0x1E1E24FF"
+    Nav_CapSet(m.pillBg, "rail_pill", width)
+    if m.top.blur then m.pillBg.group.opacity = 0.82 else m.pillBg.group.opacity = 1
 end sub
 
 sub Nav_Put(node as object, key as string, field as string, value as dynamic)
@@ -172,43 +333,29 @@ end sub
 sub paint()
     if m.nodes = invalid then return
     expanded = m.top.isInFocusChain()
-    modern = m.top.modern
+    mode = Nav_Mode()
     Nav_Pill(expanded)
-    Nav_Put(m.entries, "entries", "visible", expanded or not (m.top.collapsed or modern))
-    Nav_Put(m.float, "float", "visible", expanded and modern)
-    if modern
-        Nav_Put(m.float, "float", "height", 1024.0)
-        if m.top.blur then Nav_Put(m.float, "float", "blendColor", "0x1F1F27E0") else Nav_Put(m.float, "float", "blendColor", "0x141418FF")
-    end if
-    Nav_Put(m.panel, "panel", "visible", expanded and not modern)
+    Nav_Frame(mode, expanded)
+    Nav_Put(m.entries, "entries", "visible", expanded or mode <> "card")
+    Nav_Put(m.panel, "panel", "visible", expanded and mode = "fixed")
     for i = 0 to m.nodes.Count() - 1
         n = m.nodes[i]
         d = m.defs[i]
         k = "n" + i.ToStr()
-        if modern then Nav_Put(n.group, k, "translation", [44.0, d.my + 0.0]) else Nav_Put(n.group, k, "translation", [48.0, d.y + 0.0])
-        isActive = d.id = m.top.active
-        isFocused = expanded and i = m.index
-        Nav_Put(n.label, k + "l", "visible", expanded)
-        Nav_Put(n.pill, k + "p", "visible", isFocused or (isActive and d.id <> "profile"))
-        if isFocused
-            Nav_Put(n.pill, k + "p", "blendColor", "0xFFFFFFFF")
-            Nav_Put(n.pill, k + "p", "width", 380.0)
-            Nav_Put(n.label, k + "l", "color", "0x0C0C0FFF")
-            if d.id <> "profile" then Nav_Put(n.icon, k + "i", "blendColor", "0x0C0C0FFF")
+        if mode = "fixed"
+            Nav_Put(n.group, k, "translation", [48.0, d.y + 0.0])
+            Nav_Put(n.label, k + "l", "translation", [104.0, 0.0])
         else
-            Nav_Put(n.pill, k + "p", "blendColor", "0x2A2A33FF")
-            Nav_Put(n.pill, k + "p", "width", 76.0)
-            Nav_Put(n.label, k + "l", "color", "0xD8D8E0FF")
-            if d.id <> "profile"
-                if isActive then Nav_Put(n.icon, k + "i", "blendColor", "0xFFFFFFFF") else Nav_Put(n.icon, k + "i", "blendColor", "0x8E8E9CFF")
-            end if
+            ' A linha tem 76 de caixa e 72 de pilula: 2 de folga de cada lado.
+            Nav_Put(n.group, k, "translation", [m.railX + 10.0, m.rowY[i] - 2.0])
+            Nav_Put(n.label, k + "l", "translation", [89.0, 0.0])
         end if
+        Nav_Put(n.label, k + "l", "visible", expanded)
+        Nav_Item(i, expanded, mode)
         if d.id = "profile"
             name = m.top.profileName
             Nav_Put(n.label, k + "l", "text", name)
             if name <> "" then Nav_Put(n.initial, k + "t", "text", UCase(Left(name, 1)))
-            color = m.top.profileColor
-            if color <> "" then Nav_Put(n.icon, k + "i", "blendColor", "0x" + color + "FF")
             avatar = Mask_Circle(m.top.profileAvatar, 120)
             if m.avatar.uri <> avatar then m.avatar.uri = avatar
             ready = avatar <> "" and m.avatar.loadStatus = "ready"
@@ -218,33 +365,49 @@ sub paint()
     end for
 end sub
 
-sub Nav_Move(previous as integer)
-    for each i in [previous, m.index]
-        n = m.nodes[i]
-        d = m.defs[i]
-        k = "n" + i.ToStr()
-        isActive = d.id = m.top.active
-        isFocused = i = m.index
-        Nav_Put(n.pill, k + "p", "visible", isFocused or (isActive and d.id <> "profile"))
+sub Nav_Item(i as integer, expanded as boolean, mode as string)
+    n = m.nodes[i]
+    d = m.defs[i]
+    k = "n" + i.ToStr()
+    isActive = d.id = m.top.active and d.id <> "profile"
+    isFocused = expanded and i = m.index
+    fixed = mode = "fixed"
+    Nav_Put(n.pill, k + "p", "visible", fixed and (isFocused or isActive))
+    Nav_Put(n.cap.group, k + "c", "visible", not fixed and (isFocused or isActive))
+    if fixed
         if isFocused
             Nav_Put(n.pill, k + "p", "blendColor", "0xFFFFFFFF")
             Nav_Put(n.pill, k + "p", "width", 380.0)
-            Nav_Put(n.label, k + "l", "color", "0x0C0C0FFF")
-            if d.id <> "profile" then Nav_Put(n.icon, k + "i", "blendColor", "0x0C0C0FFF")
         else
             Nav_Put(n.pill, k + "p", "blendColor", "0x2A2A33FF")
             Nav_Put(n.pill, k + "p", "width", 76.0)
-            Nav_Put(n.label, k + "l", "color", "0xD8D8E0FF")
-            if d.id = "profile"
-                color = m.top.profileColor
-                if color <> "" then Nav_Put(n.icon, k + "i", "blendColor", "0x" + color + "FF")
-            else if isActive
-                Nav_Put(n.icon, k + "i", "blendColor", "0xFFFFFFFF")
-            else
-                Nav_Put(n.icon, k + "i", "blendColor", "0x8E8E9CFF")
-            end if
         end if
-    end for
+    else if isFocused
+        Nav_CapSet(n.cap, "glass_focus", 372)
+    else if isActive
+        if expanded then Nav_CapSet(n.cap, "glass_sel", 372) else Nav_CapSet(n.cap, "glass_sel", 72)
+    end if
+    text = "0xD8D8E0FF"
+    ink = "0x8E8E9CFF"
+    if not fixed then ink = "0xA3A4ADFF"
+    if isActive then ink = "0xFFFFFFFF"
+    if isActive and not fixed then text = "0xFFFFFFFF"
+    if isFocused
+        text = "0x0B0C0EFF"
+        ink = "0x0B0C0EFF"
+    end if
+    Nav_Put(n.label, k + "l", "color", text)
+    if d.id <> "profile"
+        Nav_Put(n.icon, k + "i", "blendColor", ink)
+    else if m.top.profileColor <> ""
+        Nav_Put(n.icon, k + "i", "blendColor", "0x" + m.top.profileColor + "FF")
+    end if
+end sub
+
+sub Nav_Move(previous as integer)
+    mode = Nav_Mode()
+    Nav_Item(previous, true, mode)
+    Nav_Item(m.index, true, mode)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

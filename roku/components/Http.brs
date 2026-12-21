@@ -158,19 +158,19 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
     end for
     clock = CreateObject("roTimespan")
     while true
-        pos = 0
-        while active.Count() < concurrency and pos < pending.Count()
-            nextJob = pending[pos]
+        queueIndex = 0
+        while active.Count() < concurrency and queueIndex < pending.Count()
+            nextJob = pending[queueIndex]
             index = nextJob.index
             host = nextJob.host
             pauseCode = Http_ProviderPause(host)
             if pauseCode <> 0
-                pending.Delete(pos)
+                pending.Delete(queueIndex)
                 codes[index] = pauseCode
                 diag[index] = L("Error HTTP ") + pauseCode.ToStr()
                 Http_BatchComplete(index, aliases, data, diag, codes, hook)
             else if Http_HostReady(host, active, lastStart, clock.TotalMilliseconds())
-                pending.Delete(pos)
+                pending.Delete(queueIndex)
                 job = urls[index]
                 t = Http_Transfer(Http_JobUrl(job), port)
                 if type(job) = "roAssociativeArray"
@@ -188,7 +188,7 @@ function Http_FetchHook(urls as object, timeoutMs as integer, metaLimit as integ
                     Http_BatchComplete(index, aliases, data, diag, codes, hook)
                 end if
             else
-                pos = pos + 1
+                queueIndex = queueIndex + 1
             end if
         end while
         if active.Count() = 0 and pending.Count() = 0 then exit while

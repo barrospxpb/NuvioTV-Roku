@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="GlassBar" extends="Group">
+    <interface>
+        <field id="items" type="array" onChange="build" />
+        <field id="selected" type="integer" value="0" onChange="onSelected" />
+        <field id="maxWidth" type="integer" value="1660" />
+        <field id="pad" type="integer" value="33" />
+        <field id="event" type="assocarray" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/GlassBar.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Group id="gbBack" />
+        <Group id="gbClip" translation="[6,6]">
+            <Group id="gbStrip">
+                <Group id="gbPill" />
+                <Group id="gbTexts" />
+            </Group>
+        </Group>
+        <Timer id="gbWait" duration="0.4" repeat="false" />
+    </children>
+</component>

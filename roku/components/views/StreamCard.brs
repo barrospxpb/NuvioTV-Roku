@@ -5,7 +5,7 @@ sub init()
     m.addonLogo = m.top.findNode("addonLogo")
     m.addonName = m.top.findNode("addonName")
     m.badges = m.top.findNode("badges")
-    m.name.font.size = 30
+    m.name.font.size = 32
     m.desc.font.size = 24
     m.addonName.font.size = 22
     m.images = []
@@ -20,7 +20,7 @@ sub onContent()
     if top and hasBadges then y = 66
     m.name.translation = [30, y]
     m.name.text = item.sname
-    m.desc.translation = [310, y]
+    m.desc.translation = [365, y]
     lines = Int((172 - y) / 30)
     if lines < 1 then lines = 1
     m.desc.maxLines = lines
@@ -135,8 +135,13 @@ sub Badges_Layout()
 end sub
 
 sub onFocus()
-    m.bg.blendColor = "0xFFFFFF10"
+    if m.top.itemHasFocus and m.top.gridHasFocus
+        m.bg.uri = "pkg:/images/det_focus.9.png"
+    else
+        m.bg.uri = "pkg:/images/det_glass.9.png"
+    end if
+    m.bg.blendColor = "0xFFFFFFFF"
     m.name.color = "0xFFFFFFFF"
-    m.desc.color = "0xD2D2DAFF"
-    m.addonName.color = "0xA4A4B2FF"
+    m.desc.color = "0xD2D2D2FF"
+    m.addonName.color = "0xB3B3B3FF"
 end sub

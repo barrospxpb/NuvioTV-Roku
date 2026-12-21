@@ -4,6 +4,18 @@ end sub
 
 sub execute()
     result = invalid
+    ' Em portugues do Brasil: primeiro o dublado, achado pelo nome no YouTube. O TMDB mistura
+    ' Portugal e Brasil em "pt", e os de Portugal costumam ter audio em ingles.
+    if m.top.title <> "" and Tmdb_Lang() = "pt-BR"
+        for each id in Trailer_SearchBr(m.top.title, Val(m.top.year))
+            if result = invalid then result = Trailer_YouTube(id)
+        end for
+        if result <> invalid
+            print "[Trailer] "; m.top.title; " -> dublado (busca)"
+            m.top.result = result
+            return
+        end if
+    end if
     local = Trailer_List(m.top.localYt)
     if local.Count() = 0 and m.top.imdb <> "" then local = Trailer_TmdbLocal(m.top.imdb, m.top.kind)
     for each id in local
@@ -21,8 +33,108 @@ sub execute()
         end for
     end if
     if result = invalid then result = { url: "" }
+    print "[Trailer] "; m.top.title; " -> "; Str_Of(result.source); " pt do TMDB="; local.Count()
     m.top.result = result
 end sub
+
+' Minusculas, sem acento e sem pontuacao: "Homem-Aranha: Sem Volta" vira "homem aranha sem volta".
+function Trailer_Norm(text as string) as string
+    out = LCase(text)
+    for each p in [["á", "a"], ["à", "a"], ["â", "a"], ["ã", "a"], ["ä", "a"], ["é", "e"], ["ê", "e"], ["è", "e"], ["í", "i"], ["ó", "o"], ["ô", "o"], ["õ", "o"], ["ö", "o"], ["ú", "u"], ["ü", "u"], ["ç", "c"], ["ñ", "n"], ["Á", "a"], ["À", "a"], ["Â", "a"], ["Ã", "a"], ["É", "e"], ["Ê", "e"], ["Í", "i"], ["Ó", "o"], ["Ô", "o"], ["Õ", "o"], ["Ú", "u"], ["Ç", "c"]]
+        out = out.Replace(p[0], p[1])
+    end for
+    out = CreateObject("roRegex", "[^a-z0-9]+", "").ReplaceAll(out, " ").Trim()
+    return (out + " ").Replace("parte um ", "parte 1 ").Replace("parte dois ", "parte 2 ").Replace("parte tres ", "parte 3 ").Trim()
+end function
+
+function Trailer_Has(text as string, words as string) as boolean
+    return CreateObject("roRegex", " (" + words + ") ", "").IsMatch(" " + text + " ")
+end function
+
+' Nota do video encontrado; 0 = nao serve. As mesmas regras estao em ferramentas/teste-trailer-pt.js.
+function Trailer_Score(name as string, channel as string, verified as boolean, secs as integer, title as string, year as integer, rank as integer) as integer
+    want = Trailer_Norm(title)
+    if want = "" or secs < 45 or secs > 300 then return 0
+    all = Trailer_Norm(name)
+    if not Trailer_Has(all, "trailer|teaser") then return 0
+    if Trailer_Has(all, "reacao|react|reagindo|analise|cortes|fanmade|refeito|fan|fa|conceito|concept|gameplay|game|jogo|parodia|edit") then return 0
+    ' O nome do titulo tem que vir inteiro no comeco, e o que sobra nao pode ser outro subtitulo.
+    head = Trailer_Norm(CreateObject("roRegex", "[|(\[].*$", "").Replace(name, ""))
+    if Left(head + " ", Len(want) + 1) <> want + " " then head = CreateObject("roRegex", "^((trailer|teaser|oficial|dublado|filme|serie|novo|hd|do|de) )+", "").Replace(head, "")
+    if Left(head + " ", Len(want) + 1) <> want + " " then return 0
+    for each word in Mid(head, Len(want) + 1).Trim().Split(" ")
+        if word = "trailer" or word = "teaser" then exit for
+        if Len(word) = 4 and Val(word) > 1900
+            if year > 0 and Abs(Val(word) - year) > 1 then return 0
+        else if word <> "" and not Trailer_Has(word, "oficial|dublado|novo|final|filme|serie|hd|o|primeiro|segundo")
+            return 0
+        end if
+    end for
+    found = CreateObject("roRegex", " ((19|20)[0-9][0-9]) ", "").Match(" " + all + " ")
+    if found.Count() > 1 and year > 0 and Abs(Val(found[1]) - year) > 1 and Instr(1, want, found[1]) = 0 then return 0
+    dub = Trailer_Has(all, "dublado|dublada")
+    br = Trailer_Has(Trailer_Norm(channel), "brasil|br")
+    if not dub and (Trailer_Has(all, "legendado|legendada") or not br or not verified) then return 0
+    points = 100 - rank
+    if dub then points = points + 50
+    if br then points = points + 20
+    if verified then points = points + 20
+    if Trailer_Has(all, "teaser") then points = points - 10
+    if Trailer_Has(all, "temporada [2-9]|temporada [0-9][0-9]|[2-9] temporada") then points = points - 25
+    return points
+end function
+
+function Trailer_SearchBr(title as string, year as integer) as object
+    query = title
+    if year > 0 then query = query + " " + year.ToStr()
+    q = Chr(34)
+    body = "{" + q + "query" + q + ":" + FormatJson(query + " trailer dublado") + "," + q + "params" + q + ":" + q + "EgIQAQ==" + q + "," + q + "context" + q + ":{" + q + "client" + q + ":{" + q + "clientName" + q + ":" + q + "WEB" + q + "," + q + "clientVersion" + q + ":" + q + "2.20250101.00.00" + q + "," + q + "hl" + q + ":" + q + "pt" + q + "," + q + "gl" + q + ":" + q + "BR" + q + "}}}"
+    r = Http_Request("POST", "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", { "Content-Type": "application/json" }, body, 9000)
+    best = { id: "", points: 0 }
+    second = { id: "", points: 0 }
+    rank = 0
+    try
+        for each part in r.json.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents
+            if part.itemSectionRenderer <> invalid
+                for each entry in part.itemSectionRenderer.contents
+                    v = entry.videoRenderer
+                    if v <> invalid and v.title <> invalid and v.lengthText <> invalid
+                        name = Trailer_Runs(v.title)
+                        secs = 0
+                        for each n in Str_Of(v.lengthText.simpleText).Split(":")
+                            secs = secs * 60 + Val(n)
+                        end for
+                        points = Trailer_Score(name, Trailer_Runs(v.ownerText), v.ownerBadges <> invalid, Int(secs), title, year, rank)
+                        rank = rank + 1
+                        if points > best.points
+                            second = best
+                            best = { id: Str_Of(v.videoId), points: points, name: name }
+                        else if points > second.points
+                            second = { id: Str_Of(v.videoId), points: points, name: name }
+                        end if
+                    end if
+                end for
+            end if
+        end for
+    catch e
+        print "[Trailer] busca falhou http="; r.code; " "; Str_Of(e.message)
+    end try
+    print "[Trailer] busca "; query; " videos="; rank; " escolhido="; Str_Of(best.name)
+    out = []
+    if best.id <> "" then out.Push(best.id)
+    if second.id <> "" then out.Push(second.id)
+    return out
+end function
+
+function Trailer_Runs(node as dynamic) as string
+    text = ""
+    if type(node) = "roAssociativeArray" and type(node.runs) = "roArray"
+        for each piece in node.runs
+            text = text + Str_Of(piece.text)
+        end for
+    end if
+    return text
+end function
 
 function Trailer_TmdbLocal(imdb as string, kind as string) as object
     out = []

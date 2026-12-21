@@ -7,10 +7,16 @@ sub init()
     m.loadLogo = m.top.findNode("loadLogo")
     m.loadTitle = m.top.findNode("loadTitle")
     m.loadSpin = m.top.findNode("loadSpin")
-    m.loadSpin.poster.uri = "pkg:/images/c/spinner56.png"
-    m.loadSpin.poster.width = 56
-    m.loadSpin.poster.height = 56
-    m.loadTitle.font.size = 64
+    ' Build 116: "Cinema" opening (Legacy style). The art, logo and episode line show
+    ' only at the start; a rebuffer during playback shows just the ring over the video.
+    m.loadArt = m.top.findNode("loadArt")
+    m.loadSub = m.top.findNode("loadSub")
+    m.loadRing = m.top.findNode("loadRing")
+    m.loadSpinRing = m.top.findNode("loadSpinRing")
+    m.loadDisc = m.top.findNode("loadDisc")
+    m.loadFade = m.top.findNode("loadFade")
+    m.loadFade.observeField("state", "onLoadFade")
+    m.fadingOut = false
     m.loadLogo.observeField("loadStatus", "onLoadLogo")
     m.loadPct = m.top.findNode("loadPct")
     m.bufTimer = m.top.findNode("bufTimer")
@@ -87,6 +93,7 @@ sub init()
     m.subsMatchedPrimary = false
     m.pinnedSubUrl = ""
     m.userSubChosen = false
+    m.captionPreferenceEnabled = false
     m.subGroupLang = ""
     m.subGroupsCache = invalid
     m.video.observeField("focusedChild", "onVideoFocus")
@@ -121,10 +128,30 @@ sub onActive()
         m.pauseTimer.control = "stop"
         m.clockTimer.control = "stop"
         m.video.control = "stop"
+        if m.video.hasField("suppressCaptions") then m.video.suppressCaptions = false
         hideLoadScreen()
         m.exTimer.control = "stop"
         Ex_Reset()
     end if
+end sub
+
+sub onAttemptArmed()
+    if m.top.attemptArmed or not m.top.active then return
+    if m.srcPanel <> invalid then m.srcPanel.playbackStatus = L("Cargando...")
+    ' Keep the existing artwork visible while the old video stops or a new source is prepared.
+    m.started = false
+    m.captionApplied = false
+    m.bufTimer.control = "stop"
+    m.hideTimer.control = "stop"
+    m.pauseTimer.control = "stop"
+    if m.seekGuard <> invalid then m.seekGuard.control = "stop"
+    m.controls.visible = false
+    m.pauseScreen.visible = false
+    m.buffering.visible = false
+    m.bufPct = -1
+    Load_Show(true)
+    m.loadSpin.control = "start"
+    paintLoadText()
 end sub
 
 sub onVideoFocus()
@@ -138,12 +165,14 @@ end sub
 sub onInfo()
     info = m.top.info
     if info = invalid then return
+    m.sourceBadgeOverride = invalid
     m.audioApplied = false
     m.subsApplied = false
     m.subsMatchedPref = false
     m.subsMatchedPrimary = false
     m.pinnedSubUrl = ""
     m.userSubChosen = false
+    m.captionPreferenceEnabled = Bool_Of(info.captionsEnabled, false)
     m.subGroupLang = ""
     m.subGroupsCache = invalid
     m.userAudio = ""
@@ -163,6 +192,7 @@ sub onInfo()
     m.pauseBg.uri = Img_Sized(Str_Of(info.background), "w1280")
     m.loadBg.uri = Img_Sized(Str_Of(info.background), "w1280")
     m.loadTitle.text = Str_Of(info.title)
+    m.loadSub.text = Str_Of(info.metaLine)
     m.loadTitle.visible = true
     m.loadLogo.visible = false
     m.loadLogo.uri = Img_Sized(Str_Of(info.logo), "w500")
@@ -170,7 +200,7 @@ sub onInfo()
     m.started = false
     m.loadPct.text = ""
     m.bufPct = -1
-    m.loadScreen.visible = true
+    Load_Show(true)
     m.loadSpin.control = "start"
     paintLoadText()
     logo = Str_Of(info.logo)
@@ -186,6 +216,9 @@ sub onInfo()
     Ex_SubSyncClose()
     Ex_SetSubPreview(false)
     Ex_OnInfo()
+    Ex_SubOff()
+    if m.video.hasField("suppressCaptions") then m.video.suppressCaptions = false
+    m.video.globalCaptionMode = "Off"
 end sub
 
 sub onLoadLogo()
@@ -198,21 +231,44 @@ end sub
 sub hideLoadScreen()
     m.started = true
     m.bufTimer.control = "stop"
-    m.loadScreen.visible = false
     m.loadSpin.control = "stop"
     m.loadPct.text = ""
     m.top.loadStatus = ""
+    ' The opening dissolves into the video instead of cutting.
+    if m.loadScreen.visible and not m.fadingOut
+        m.fadingOut = true
+        m.loadFade.control = "stop"
+        m.loadFade.control = "start"
+    end if
+end sub
+
+sub Load_Show(withArt as boolean)
+    m.fadingOut = false
+    m.loadFade.control = "stop"
+    m.loadScreen.opacity = 1.0
+    m.loadArt.visible = withArt
+    m.loadDisc.visible = not withArt
+    m.loadScreen.visible = true
+end sub
+
+sub onLoadFade()
+    if m.loadFade.state <> "stopped" or not m.fadingOut then return
+    m.fadingOut = false
+    m.loadScreen.visible = false
+    m.loadScreen.opacity = 1.0
 end sub
 
 sub onBufTimer()
+    if not m.top.active or not m.top.attemptArmed then return
     if m.video.state <> "buffering" or not m.started or m.postBox.visible then return
     m.bufPct = -1
     paintLoadText()
-    m.loadScreen.visible = true
+    Load_Show(false)
     m.loadSpin.control = "start"
 end sub
 
 sub onBufferStatus()
+    if not m.top.active or not m.top.attemptArmed then return
     st = m.video.bufferingStatus
     if type(st) <> "roAssociativeArray" or not m.loadScreen.visible then return
     m.bufPct = ToInt(st.percentage, -1)
@@ -254,7 +310,6 @@ sub Load_Next()
     end if
     q = m.loadQueue.Shift()
     m.loadShown = q.text
-    m.bufPct = -1
     m.holding = true
     if q.important then m.holdTimer.duration = 3.5 else m.holdTimer.duration = 1.5
     m.holdTimer.control = "stop"
@@ -263,17 +318,19 @@ sub Load_Next()
 end sub
 
 sub paintLoadText()
-    if not m.top.loadDetails
-        m.loadPct.text = ""
-        return
-    end if
-    text = m.loadShown
+    ' The ring fills only with measured progress; otherwise the arc spins.
     pct = ToInt(m.bufPct, -1)
-    if pct >= 0 and pct < 100
-        line = L("Cargando") + "  " + pct.ToStr() + "%"
-        if text = "" then text = line else text = text + chr(10) + line
+    if not m.top.loadDetails then pct = -1
+    if pct > 0 and pct < 100
+        stepPct = Int(pct / 2) * 2
+        m.loadRing.uri = "pkg:/images/load/ring_" + Right("00" + stepPct.ToStr(), 3) + ".png"
+        m.loadRing.visible = true
+        m.loadSpinRing.visible = false
+    else
+        m.loadRing.visible = false
+        m.loadSpinRing.visible = true
     end if
-    m.loadPct.text = text
+    m.loadPct.text = ""
 end sub
 
 sub setLogo(logo as string)
@@ -287,6 +344,7 @@ end sub
 sub onMetaPatch()
     p = m.top.metaPatch
     if type(p) <> "roAssociativeArray" then return
+    if Str_Of(p.metaLine) <> "" and m.loadSub.text = "" then m.loadSub.text = Str_Of(p.metaLine)
     if Str_Of(p.metaLine) <> "" and m.meta.text = ""
         m.meta.text = Str_Of(p.metaLine)
         m.pauseMeta.text = Str_Of(p.metaLine)
@@ -301,11 +359,18 @@ sub onMetaPatch()
     Badges_Show()
 end sub
 
+sub onSourceBadges()
+    m.sourceBadgeOverride = m.top.sourceBadges
+    Badges_Show()
+end sub
+
 sub Badges_Show()
     list = []
     info = m.top.info
-    if type(info) = "roAssociativeArray" and type(info.badges) = "roArray"
-        for each b in info.badges
+    badges = m.sourceBadgeOverride
+    if badges = invalid and type(info) = "roAssociativeArray" then badges = info.badges
+    if type(badges) = "roArray"
+        for each b in badges
             if type(b) = "roAssociativeArray" and Str_Of(b.i) <> "" then list.Push(Str_Of(b.i))
         end for
     end if
@@ -408,7 +473,7 @@ sub buildButtons(isSeries as boolean)
         g = m.buttonsGroup.createChild("Group")
         g.translation = [x, 0]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/c/d72.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.width = 72
         bg.height = 72
         icon = g.createChild("Poster")
@@ -437,17 +502,19 @@ sub paintButtons()
             end if
         end if
         if m.zone = "buttons" and i = m.index
-            b.bg.blendColor = m.top.accent
-            b.icon.blendColor = Ui_Ink(m.top.accent)
+            b.bg.uri = "pkg:/images/det_focus.9.png"
+            b.bg.blendColor = "0xFFFFFFFF"
+            b.icon.blendColor = "0xFFFFFFFF"
             m.hint.text = b.hint
         else
-            b.bg.blendColor = "0xFFFFFF2E"
-            b.icon.blendColor = "0xFFFFFFFF"
+            b.bg.uri = "pkg:/images/det_glass.9.png"
+            b.bg.blendColor = "0xB0B0B0FF"
+            b.icon.blendColor = "0xE8E8E8FF"
         end if
     end for
     m.knob.visible = m.zone = "bar"
     if m.zone = "bar" then m.hint.text = L("Izquierda o derecha para adelantar o regresar")
-    m.fill.color = m.top.accent
+    m.fill.color = "0xE8E8E8FF"
 end sub
 
 sub showControls(zone as string)
@@ -579,6 +646,8 @@ sub onResumeOverride()
     end if
     if Str_Of(ov.subUrl) <> ""
         m.pinnedSubUrl = Str_Of(ov.subUrl)
+        m.captionPreferenceEnabled = true
+        m.userSubChosen = false
         m.subsApplied = false
     end if
 end sub
@@ -672,7 +741,7 @@ function Player_CollectSubs(internalTracks as dynamic, extraSubs as dynamic, inf
         allow = true
         if not isActive
             if stripSdh and Bool_Of(item.sdh, false) then allow = false
-            if allow and onlyPref
+            if allow and onlyPref and (pref1 <> "" or pref2 <> "")
                 isUnknownInternal = (item.sourceType = "internal" and item.langKey = "und")
                 if not isUnknownInternal
                     ok = false
@@ -804,6 +873,13 @@ sub applySubtitlePreference()
     if m.subsApplied or Bool_Of(m.userSubChosen, false) then return
     info = m.top.info
     if info = invalid then return
+    if not Bool_Of(m.captionPreferenceEnabled, false)
+        m.subsApplied = true
+        m.subsMatchedPref = true
+        m.subsMatchedPrimary = true
+        Ex_SubSelect("")
+        return
+    end if
     allInternal = m.video.availableSubtitleTracks
     allExtra = m.top.extraSubs
     hasAny = (type(allInternal) = "roArray" and allInternal.Count() > 0) or (type(allExtra) = "roArray" and allExtra.Count() > 0)
@@ -950,6 +1026,7 @@ sub updateBar()
 end sub
 
 sub onPosition_Run()
+    if not m.top.active or not m.top.attemptArmed then return
     if m.controls.visible then updateBar()
     Ex_Tick(m.video.position)
 end sub
@@ -968,6 +1045,7 @@ sub Seek_Guard(target as integer)
 end sub
 
 sub onSeekGuard()
+    if not m.top.active or not m.top.attemptArmed then return
     if not m.top.visible or m.seekGuardAt = invalid then return
     state = m.video.state
     if state = "playing" or state = "paused" or state = "finished" then return
@@ -977,16 +1055,21 @@ sub onSeekGuard()
 end sub
 
 sub onState_Run()
+    if not m.top.active or not m.top.attemptArmed then return
     state = m.video.state
+    if m.srcPanel <> invalid and m.srcPanel.visible then m.srcPanel.playbackStatus = Source_PlaybackStatus()
     if state = "playing" and not Bool_Of(m.captionApplied, false)
         m.captionApplied = true
+        applySubtitlePreference()
         Ex_NativeCaptionApply()
     end if
     if state = "buffering" then m.captionApplied = false
     if (state = "playing" or state = "paused") and m.seekGuard <> invalid then m.seekGuard.control = "stop"
     m.buffering.visible = false
-    if state = "buffering" and m.started and not m.loadScreen.visible then m.bufTimer.control = "start"
-    if state = "playing" or state = "paused" or state = "error" or state = "finished" then hideLoadScreen()
+    if state = "buffering" and m.started and (m.fadingOut or not m.loadScreen.visible) then m.bufTimer.control = "start"
+    ' Only successful playback dismisses the loader. A terminal event may trigger another attempt.
+    if state = "playing" or state = "paused" then hideLoadScreen()
+    if state = "error" or state = "finished" then m.bufTimer.control = "stop"
     if state = "playing" and not m.resumeDone
         m.resumeDone = true
         if m.video.position < m.resumeAt - 8
@@ -1006,10 +1089,10 @@ sub onState_Run()
         if m.postShown and m.postBox.visible
             m.top.postActive = true
         else
-            m.top.event = { type: "finished", position: Int(m.video.position), duration: Int(m.video.duration) }
+            m.top.event = { type: "finished", position: Int(m.video.position), duration: Int(m.video.duration), attemptSerial: m.top.attemptSerial }
         end if
     else if state = "error"
-        m.top.event = { type: "error", message: m.video.errorMsg }
+        m.top.event = { type: "error", message: m.video.errorMsg, attemptSerial: m.top.attemptSerial }
     end if
     if m.controls.visible then paintButtons()
     Ex_OnState(state)
@@ -1365,13 +1448,49 @@ end sub
 sub onSrcPanel()
     r = m.srcPanel.result
     m.srcPanel.visible = false
+    if m.video.hasField("suppressCaptions") then m.video.suppressCaptions = false
     m.srcPanel.setFocus(false)
     m.top.setFocus(true)
-    if type(r) = "roAssociativeArray" and r.action = "pick" and ToInt(r.index, -1) <> m.top.sourceIndex
-        m.top.event = { type: "source", index: ToInt(r.index, -1), position: Int(settledPosition()) }
-        return
+    if type(r) = "roAssociativeArray" and r.action = "pick"
+        wanted = ToInt(r.index, -1)
+        snapshot = m.sourcePanelSnapshot
+        current = m.top.sourceCards
+        if type(snapshot) = "roArray" and wanted >= 0 and wanted < snapshot.Count() and type(current) = "roArray"
+            token = Str_Of(snapshot[wanted].sourceKey)
+            if token <> ""
+                for i = 0 to current.Count() - 1
+                    if Str_Of(current[i].sourceKey) = token
+                        if i <> m.top.sourceIndex
+                            m.top.event = { type: "source", index: i, position: Int(settledPosition()) }
+                            return
+                        end if
+                        exit for
+                    end if
+                end for
+            end if
+        end if
     end if
     showControls("buttons")
+end sub
+
+function Source_PlaybackStatus() as string
+    if m.top.attemptArmed
+        if m.video.state = "playing" then return L("Reproduciendo")
+        if m.video.state = "paused" then return L("Pausa")
+        if m.video.state = "error" or m.video.state = "finished" then return ""
+    end if
+    return L("Cargando...")
+end function
+
+sub onSourceRefresh()
+    if m.srcPanel = invalid or not m.srcPanel.visible then return
+    cards = m.top.sourceCards
+    if type(cards) <> "roArray" or cards.Count() = 0 then return
+    info = Str_Of(m.top.info.title)
+    if m.meta.text <> "" then info = m.meta.text
+    m.sourcePanelSnapshot = cards
+    m.srcPanel.playbackStatus = Source_PlaybackStatus()
+    m.srcPanel.data = { streams: cards, current: m.top.sourceIndex, info: info }
 end sub
 
 sub openSources()
@@ -1384,9 +1503,14 @@ sub openSources()
         info = Str_Of(m.top.info.title)
         if m.meta.text <> "" then info = m.meta.text
         m.controls.visible = false
+        m.sourcePanelSnapshot = cards
+        m.srcPanel.playbackStatus = Source_PlaybackStatus()
         m.srcPanel.data = { streams: cards, current: m.top.sourceIndex, info: info }
         m.srcPanel.visible = true
+        if m.video.hasField("suppressCaptions") then m.video.suppressCaptions = true
+        if m.subLayer <> invalid then m.subLayer.visible = false
         m.srcPanel.setFocus(true)
+        m.top.event = { type: "sourcesRequest" }
         return
     end if
     labels = m.top.sources
@@ -1411,7 +1535,10 @@ sub choosePanel(index as integer)
     if m.panelKind = "subs"
         if value = "off:"
             m.userSubChosen = true
+            m.captionPreferenceEnabled = false
+            m.pinnedSubUrl = ""
             Ex_SubSelect("")
+            m.top.event = { type: "subPreference", enabled: false }
             closePanel()
             return
         else if value = "timing:"
@@ -1460,15 +1587,18 @@ sub choosePanel(index as integer)
         end if
     else if m.panelKind = "subsLang"
         m.userSubChosen = true
+        m.captionPreferenceEnabled = true
         if Left(value, 6) = "track:"
             Ex_SubSelect(Mid(value, 7))
+            m.top.event = { type: "subPreference", enabled: true, language: m.subGroupLang }
         else if Left(value, 7) = "reload:" and Ex_UseCustom(Mid(value, 8))
             Ex_SubSelect(Mid(value, 8))
+            m.top.event = { type: "subPreference", enabled: true, language: m.subGroupLang }
         else if Left(value, 7) = "reload:"
             m.panel.visible = false
             m.panel.setFocus(false)
             m.top.setFocus(true)
-            m.top.event = { type: "subsReload", url: Mid(value, 8), position: Int(settledPosition()) }
+            m.top.event = { type: "subsReload", url: Mid(value, 8), position: Int(settledPosition()), language: m.subGroupLang }
             return
         end if
     else if m.panelKind = "audio"

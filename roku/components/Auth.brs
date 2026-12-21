@@ -1,5 +1,10 @@
 function Auth_ShouldGate() as boolean
     if St_Integrations().nuvioAccess <> "" then return false
+    ' Perfis da conta sem sessao: pede para entrar. Sem isto, os que tem PIN abririam sem pedir.
+    for each p in St_Profiles()
+        if Left(Str_Of(p.id), 1) = "n" and St_Integrations().nuvioUrl + Config_NuvioServer() <> "" then return true
+    end for
+    ' Quem ja usava o app sem conta (perfil criado na TV) continua entrando.
     if Bool_Of(St_Get("authSeen", false), false) then return false
     return St_Integrations().nuvioUrl <> "" or Config_NuvioServer() <> ""
 end function
@@ -22,6 +27,36 @@ sub Auth_Close()
     m.authProfileTask = invalid
     m.auth.visible = false
     m.auth.qr = ""
+end sub
+
+' Sai da conta e vai direto para a tela do QR code, como numa instalacao nova.
+' Os dados locais ficam; ao reabrir o app sem entrar, a tela do QR aparece de novo.
+sub Auth_Logout()
+    ' Uma sincronizacao em andamento poderia gravar a sessao antiga de volta.
+    m.pushTimer.control = "stop"
+    for each name in ["accountTask", "pushTask", "progressTask", "libraryReadTask"]
+        if m[name] <> invalid then m[name].control = "STOP"
+        m[name] = invalid
+    end for
+    m.pendingSync = false
+    m.quietSync = false
+    m.syncToast = false
+    integ = St_Integrations()
+    integ.nuvioAccess = ""
+    integ.nuvioRefresh = ""
+    integ.nuvioEmail = ""
+    St_SaveIntegrations(integ)
+    ' Sem isto, a importacao da conta do Build 81 poderia entrar de novo sozinha.
+    St_Set("legacyAccountMigrated", true)
+    St_Set("authSeen", false)
+    print "[NuvioAuth] saiu da conta"
+    m.settingsOpen = false
+    m.settings.visible = false
+    m.nav.active = m.page
+    m.area = "page"
+    m.homeLoaded = false
+    m.needsReload = true
+    Auth_Open("onboarding")
 end sub
 
 sub Auth_StartQr()
@@ -69,10 +104,9 @@ sub onAuthEvent()
     kind = Str_Of(ev.type)
     if kind = "refresh"
         Auth_StartQr()
-    else if kind = "skip" or kind = "exit"
-        St_Set("authSeen", true)
-        Auth_Close()
-        showProfiles()
+    else if kind = "exit"
+        ' Sem conta nao ha para onde voltar: fecha o app.
+        m.top.exitApp = true
     else if kind = "back"
         Auth_Close()
         focusCurrent()

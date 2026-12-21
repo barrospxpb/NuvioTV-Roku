@@ -69,13 +69,17 @@ end function
 
 function Set_TmdbName(code as string) as string
     name = Lang_CatalogName(code)
+    if LCase(code) = "pt-pt" then name = Lang_CatalogName("pt")
     if name = "" then return code
     return name
 end function
 
 sub Set_OpenLangPicker(pref as string, title as string, extras as object)
     current = Str_Of(St_Pref(pref))
-    if pref = "tmdbLanguage" and current = "" then current = Tmdb_DefaultLang()
+    if pref = "tmdbLanguage"
+        if current = "" then current = Tmdb_DefaultLang()
+        current = Tmdb_FixPt(current)
+    end if
     items = []
     focus = 0
     for each e in extras
@@ -83,8 +87,10 @@ sub Set_OpenLangPicker(pref as string, title as string, extras as object)
         items.Push({ id: e, label: Set_LangName(e), checked: LCase(e) = LCase(current) })
     end for
     for each e in Lang_Catalog()
-        if LCase(e.code) = LCase(current) then focus = items.Count()
-        items.Push({ id: e.code, label: e.name + "  ·  " + UCase(e.code), checked: LCase(e.code) = LCase(current) })
+        code = e.code
+        if pref = "tmdbLanguage" and code = "pt" then code = "pt-PT"
+        if LCase(code) = LCase(current) then focus = items.Count()
+        items.Push({ id: code, label: e.name + "  ·  " + UCase(code), checked: LCase(code) = LCase(current) })
     end for
     Sheet_Open({ title: title, items: items, focus: focus, style: "cards", width: 900 }, "langPick", { pref: pref })
 end sub
@@ -153,7 +159,6 @@ function Settings_Model() as object
         account.rows.Push(Set_Row("nuvioEmailHelp", L("Iniciar sesión con correo"), L("Se hace desde el celular, en la página de configuración."), ""))
     end if
     account.rows.Push(Set_Row("nuvioServer", L("Servidor de Nuvio"), L("Usa el servidor oficial. Desde el celular puedes cambiarlo por uno propio."), host))
-    account.rows.Push(Set_Row("phone", L("Configurar desde el celular"), L("Abre esta dirección en un celular conectado al mismo wifi."), url))
 
     profilesSection = { id: "profiles", label: L("Perfiles"), subtitle: L("Administrar perfiles de usuario"), rows: [] }
     for each p in St_Profiles()
@@ -233,12 +238,8 @@ function Settings_Model() as object
     navModern = Bool_Of(Set_Pref(prefs, defaults, "navModern"), false)
     navCollapsed = Bool_Of(Set_Pref(prefs, defaults, "navCollapsed"), false)
     layout.rows.Push(Set_Toggle("navModern", L("Barra lateral moderna"), L("Una barra flotante que se abre al ir a la izquierda, con una pastilla arriba que dice dónde estás."), navModern))
-    if navModern
-        layout.rows.Push(Set_Toggle("navBlur", L("Fondo translúcido de la barra"), L("Roku no puede desenfocar, así que la barra y la pastilla se ven semitransparentes."), Bool_Of(Set_Pref(prefs, defaults, "navBlur"), false)))
-        layout.rows.Push(Set_Toggle("navCollapsed", L("Ocultar la pastilla flotante"), L("Quita el indicador flotante de arriba a la izquierda."), navCollapsed))
-    else
-        layout.rows.Push(Set_Toggle("navCollapsed", L("Contraer la barra lateral"), L("La barra se oculta y aparece al ir a la izquierda."), navCollapsed))
-    end if
+    layout.rows.Push(Set_Toggle("navCollapsed", L("Contraer la barra lateral"), L("La barra se oculta y aparece al ir a la izquierda."), navCollapsed))
+    if navModern or navCollapsed then layout.rows.Push(Set_Toggle("navBlur", L("Fondo translúcido de la barra"), L("Roku no puede desenfocar, así que la barra y la pastilla se ven semitransparentes."), Bool_Of(Set_Pref(prefs, defaults, "navBlur"), false)))
     layout.rows.Push(Set_Header(L("Póster enfocado")))
     layout.rows.Push(Set_Toggle("expandPoster", L("Expandir póster enfocado"), L("Después de unos segundos el póster se convierte en una vista horizontal."), Bool_Of(Set_Pref(prefs, defaults, "expandPoster"), true)))
     layout.rows.Push(Set_Row("expandDelay", L("Espera para expandir"), "", Set_Seconds(ToInt(Set_Pref(prefs, defaults, "expandDelay"), 3))))
@@ -278,12 +279,13 @@ function Settings_Model() as object
     integration = { id: "integration", label: L("Integraciones"), subtitle: L("Administrar integraciones disponibles"), rows: [] }
     integration.rows.Push(Set_Header("TMDB"))
     tmdbKey = L("Falta")
+    if Config_TmdbKey() <> "" then tmdbKey = L("De la app")
     if integ.tmdbKey <> "" then tmdbKey = L("Configurada")
     integration.rows.Push(Set_Toggle("tmdbEnabled", L("Usar TMDB"), L("Títulos, sinopsis, logos, fondos y episodios en tu idioma."), integ.tmdbEnabled))
     integration.rows.Push(Set_Row("tmdbKey", L("Clave de TMDB"), L("Escríbela aquí o pégala desde el celular. Es gratis en themoviedb.org."), tmdbKey))
     tmdbLang = Str_Of(Set_Pref(prefs, defaults, "tmdbLanguage"))
     if tmdbLang = "" then tmdbLang = Tmdb_DefaultLang()
-    langName = Set_TmdbName(tmdbLang)
+    langName = Set_TmdbName(Tmdb_FixPt(tmdbLang))
     integration.rows.Push(Set_Row("tmdbLanguage", L("Idioma de la metadata"), L("Para este perfil."), langName))
     integration.rows.Push(Set_Toggle("tmdbArtwork", L("Imágenes de TMDB"), L("Usa logos y fondos de TMDB."), integ.tmdbArtwork))
     integration.rows.Push(Set_Header("MDBList"))
@@ -364,10 +366,10 @@ function Settings_Model() as object
 
     sources = playback
     sources.rows.Push(Set_Header(L("Reproducción automática")))
-    modes = { manual: L("Manual"), first: L("Primera fuente"), regex: L("Coincidencia regex") }
+    modes = { manual: L("Mejor calidad"), first: L("Mejor calidad"), regex: L("Coincidencia regex") }
     mode = Str_Of(Set_Pref(prefs, defaults, "autoplayMode"))
     if not modes.DoesExist(mode) then mode = "manual"
-    sources.rows.Push(Set_Row("autoplayMode", L("Selección automática"), L("Manual siempre muestra la lista de fuentes."), modes[mode]))
+    sources.rows.Push(Set_Row("autoplayMode", L("Selección automática"), L("Elige automáticamente una fuente compatible. Para elegir a mano, usa las opciones del título."), modes[mode]))
     regex = Str_Of(Set_Pref(prefs, defaults, "autoplayRegex"))
     regexValue = L("Sin patrón")
     if regex <> "" then regexValue = Set_Short(regex, 26)
@@ -446,11 +448,13 @@ function Settings_Model() as object
     advanced.rows.Push(Set_Row("corners", L("Esquinas redondeadas"), L("Si los pósters o las fotos se ven redondeados solo de un lado, prueba otra opción y vuelve a abrir el canal."), cornerNames[corner]))
     advanced.rows.Push(Set_Toggle("playerStats", L("Datos técnicos en el reproductor"), L("Muestra resolución, códec, audio y bitrate mientras ves algo."), Bool_Of(Set_Pref(prefs, defaults, "playerStats"), false)))
     advanced.rows.Push(Set_Row("clearHistory", L("Borrar historial de Seguir viendo"), L("Solo de este perfil."), ""))
-    advanced.rows.Push(Set_Row("phone", L("Configurar desde el celular"), "", url))
 
     about = { id: "about", label: L("Acerca de"), subtitle: L("Información de la app, actualizaciones y enlaces legales"), rows: [] }
     about.rows.Push({ id: "", kind: "logo", label: L("Versión ") + App_Version(), desc: L("Fork no oficial de Nuvio para Roku") })
-    about.rows.Push(Set_Info("version", L("Nuvio TV para Roku"), L("Fork no oficial de Nuvio para Roku"), App_Version()))
+    about.rows.Push(Set_Info("version", L("Nuvio TV para Roku"), L("Fork no oficial de Nuvio para Roku") + "  ·  " + App_Build(), App_Version()))
+    about.rows.Push(Set_Info("author", L("Creado por"), "github.com/barrospxpb/NuvioTV-Roku", "barrospxpb"))
+    about.rows.Push(Set_Info("credits", L("Créditos"), L("Incluye código de") + " NuvioTVSmart-Roku (Esmequiinn)" + chr(10) + L("Diseño inspirado en") + " Nuvio Native Legacy (iqui27)", ""))
+    about.rows.Push({ id: "", kind: "credit", logo: "pkg:/images/tmdb_logo.png", label: L("Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.") })
     about.rows.Push(Set_Info("license", L("Licencia"), L("Basado en Nuvio, licencia GPL-3.0."), "GPL-3.0"))
     dev = CreateObject("roDeviceInfo")
     props = dev.GetDisplayProperties()
@@ -562,11 +566,7 @@ sub onSettingsEvent()
     else if row = "partyJoin"
         PartyJoin_Open()
     else if row = "nuvioLogout"
-        integ.nuvioAccess = ""
-        integ.nuvioRefresh = ""
-        integ.nuvioEmail = ""
-        St_SaveIntegrations(integ)
-        refreshSettings()
+        Auth_Logout()
     else if row = "newProfile"
         showKeyboard("newProfile", L("Nombre del perfil"), "", {})
     else if row = "profileColor"
@@ -712,10 +712,13 @@ sub onSettingsEvent()
         Set_OpenLangPicker("subLang2", L("Subtítulos secundarios"), ["off"])
     else if Set_Toggles().DoesExist(row)
         St_SetPref(row, not Bool_Of(St_Pref(row), Bool_Of(St_PlayerDefaults()[row], false)))
+        ' Barra moderna e barra oculta sao desenhos diferentes: ligar uma desliga a outra.
+        if row = "navModern" and Bool_Of(St_Pref("navModern"), false) and Bool_Of(St_Pref("navCollapsed"), false) then St_SetPref("navCollapsed", false)
+        if row = "navCollapsed" and Bool_Of(St_Pref("navCollapsed"), false) and Bool_Of(St_Pref("navModern"), false) then St_SetPref("navModern", false)
         applyTheme()
         refreshSettings()
     else if row = "autoplayMode"
-        St_SetPref("autoplayMode", Set_Cycle(["manual", "first", "regex"], Str_Of(St_Pref("autoplayMode"))))
+        St_SetPref("autoplayMode", Set_Cycle(["first", "regex"], Str_Of(St_Pref("autoplayMode"))))
         refreshSettings()
     else if row = "autoplayRegex"
         showKeyboard("regex", L("Patrón regex (vacío para quitarlo)"), Str_Of(St_Pref("autoplayRegex")), {})

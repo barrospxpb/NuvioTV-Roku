@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="InfoPane" extends="Group">
+    <interface>
+        <field id="data" type="assocarray" onChange="render" />
+        <field id="topY" type="integer" value="250" />
+        <field id="active" type="boolean" value="false" onChange="onActive" />
+        <field id="hint" type="string" onChange="onHint" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/views/InfoPane.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
+        <Poster id="ipBack" width="1920" height="1080" loadWidth="480" loadHeight="270" loadDisplayMode="scaleToZoom" />
+        <Poster id="ipNext" width="1" height="1" opacity="0.01" loadWidth="480" loadHeight="270" loadDisplayMode="scaleToZoom" />
+        <Poster width="1920" height="1080" uri="pkg:/images/pane_veil.png" loadDisplayMode="scaleToFill" />
+        <Poster id="ipLogo" width="400" height="130" loadWidth="500" loadHeight="180" loadDisplayMode="scaleToFit" visible="false" />
+        <Label id="ipTitle" width="490" wrap="true" maxLines="3" color="0xF3F2EFFF"><Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="46" /></Label>
+        <Poster id="ipImdb" width="58" height="26" uri="pkg:/images/imdb.png" visible="false" />
+        <Label id="ipRating" height="30" vertAlign="center" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="24" /></Label>
+        <Label id="ipMeta" width="490" wrap="true" maxLines="3" color="0xC9C9D4FF"><Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="24" /></Label>
+        <Label id="ipDesc" width="490" wrap="true" maxLines="9" color="0xD4D4DCFF"><Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="24" /></Label>
+        <Label id="ipHint" translation="[160,1010]" width="1500" maxLines="1" color="0xF3F2EF80"><Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="20" /></Label>
+        <Poster translation="[1704,75]" width="114" height="54" uri="pkg:/images/glass_clock.png" />
+        <Label id="ipClock" translation="[1704,75]" width="114" height="54" horizAlign="center" vertAlign="center" color="0xF3F2EFFF"><Font role="font" uri="pkg:/fonts/InterDisplay-Medium.ttf" size="25" /></Label>
+        <Timer id="ipClockTimer" duration="10" repeat="true" />
+        <Timer id="ipWait" duration="0.4" repeat="false" />
+    </children>
+</component>

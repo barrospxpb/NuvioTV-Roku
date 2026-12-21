@@ -2,6 +2,7 @@
 <component name="SourcesPanel" extends="Group">
     <interface>
         <field id="data" type="assocarray" onChange="onData" />
+        <field id="playbackStatus" type="string" onChange="onPlaybackStatus" />
         <field id="result" type="assocarray" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
@@ -12,19 +13,19 @@
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x00000066" />
-        <Group translation="[1040,0]">
-            <Poster width="920" height="1080" uri="pkg:/images/card.9.png" blendColor="0x141419F7" />
-            <Label id="heading" translation="[48,52]" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="45" /> </Label>
-            <Group id="closeBtn" translation="[668,48]">
-                <Poster id="closePill" width="160" height="64" uri="pkg:/images/pill.9.png" />
-                <Label id="closeLabel" width="160" height="64" horizAlign="center" vertAlign="center"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="33" /> </Label>
+        <Group translation="[1192,24]">
+            <Poster width="696" height="1032" uri="pkg:/images/card.9.png" blendColor="0x171717F7" />
+            <Label id="heading" translation="[28,30]" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="40" /> </Label>
+            <Group id="closeBtn" translation="[516,28]">
+                <Poster id="closePill" width="152" height="52" uri="pkg:/images/det_glass.9.png" />
+                <Label id="closeLabel" width="152" height="52" horizAlign="center" vertAlign="center"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="27" /> </Label>
             </Group>
-            <Label id="info" translation="[48,132]" width="780" color="0xA9A9B8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-            <Group id="chipsClip" translation="[48,190]" clippingRect="[-4,-8,816,90]">
+            <Label id="info" translation="[28,104]" width="640" color="0xC8C8C8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+            <Group id="chipsClip" translation="[28,150]" clippingRect="[0,0,640,60]">
                 <Group id="chips" />
             </Group>
-            <Group id="list" translation="[48,280]" />
-            <Label id="empty" translation="[48,300]" width="780" color="0xA9A9B8FF" visible="false"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+            <Group id="list" translation="[28,224]" />
+            <Label id="empty" translation="[28,244]" width="640" color="0xC8C8C8FF" visible="false"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
         </Group>
     </children>
 </component>

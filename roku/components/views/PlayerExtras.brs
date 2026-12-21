@@ -106,6 +106,7 @@ sub Ex_Reset()
     m.cues = []
     m.cueIndex = 0
     m.subUrl = ""
+    m.nativeTrack = ""
     m.subTask = invalid
     m.subDelayMs = 0
     m.subDirty = true
@@ -770,9 +771,13 @@ sub Ex_NativeCaptionStyle(style as object)
 end sub
 
 sub Ex_NativeCaptionApply()
-    if m.video <> invalid and Str_Of(m.nativeTrack) <> ""
-        if m.video.globalCaptionMode <> "On" then m.video.globalCaptionMode = "On"
-        if Str_Of(m.video.subtitleTrack) <> Str_Of(m.nativeTrack) then m.video.subtitleTrack = m.nativeTrack
+    if m.video <> invalid
+        if Str_Of(m.nativeTrack) <> "" and Bool_Of(m.captionPreferenceEnabled, false)
+            if m.video.globalCaptionMode <> "On" then m.video.globalCaptionMode = "On"
+            if Str_Of(m.video.subtitleTrack) <> Str_Of(m.nativeTrack) then m.video.subtitleTrack = m.nativeTrack
+        else
+            if m.video.globalCaptionMode <> "Off" then m.video.globalCaptionMode = "Off"
+        end if
     end if
     if m.video = invalid or type(m.nativeCaption) <> "roAssociativeArray" or not m.video.hasField("captionStyle") then return
     m.video.captionStyle = m.nativeCaption
@@ -1107,6 +1112,7 @@ sub Ex_OnSubsLoaded(event as object)
             m.top.event = { type: "subError", message: L("El archivo de subtítulos no es válido o no está disponible.") }
             return
         end if
+        m.nativeTrack = url
         m.video.subtitleTrack = url
         Ex_CaptionMode("On")
         Ex_NativeCaptionApply()
@@ -1153,6 +1159,12 @@ end function
 
 sub Ex_Subs(at0 as float)
     if m.subLayer = invalid then return
+    if m.srcPanel <> invalid
+        if m.srcPanel.visible
+            if m.subLayer.visible then m.subLayer.visible = false
+            return
+        end if
+    end if
     if m.postBox <> invalid and m.postBox.visible
         if m.subLayer.visible then m.subLayer.visible = false
         return

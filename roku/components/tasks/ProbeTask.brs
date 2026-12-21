@@ -68,6 +68,8 @@ sub execute()
             sync = bytes.Count() > 0 and bytes[0] = 71
             out.fmt = Probe_Format(bytes, kind, disposition)
             out.ts = Instr(1, kind, "mp2t") > 0 or Instr(1, kind, "mpegts") > 0 or (sync and Instr(1, kind, "mpegurl") = 0 and Instr(1, kind, "mp4") = 0)
+            ' Build 128: a web page instead of a video. Real videos with a wrong type keep their fmt.
+            out.page = out.code >= 200 and out.code < 300 and out.fmt = "" and not out.ts and Instr(1, kind, "text/html") > 0
             out.ranges = out.code = 206
             if out.ts and out.ranges and out.size > 1000000
                 clock = CreateObject("roTimespan")
@@ -84,7 +86,13 @@ sub execute()
                 end if
             end if
         else
+            ' Build 127: silent means no answer and no data. A server that ignores Range and
+            ' sends the whole file also gets here, but it has already written something.
+            stat = CreateObject("roFileSystem").Stat(file)
+            out.silent = true
+            if type(stat) = "roAssociativeArray" and stat.size <> invalid then out.silent = stat.size <= 0
             t.AsyncCancel()
+            DeleteFile(file)
         end if
     end if
     if out.ts = true and out.tsInfo = invalid then Dbg_Log("probe ts code=" + ToInt(out.code, 0).ToStr() + " ranges=" + Bool_Of(out.ranges, false).ToStr() + " size=" + Str_Any(out.size))

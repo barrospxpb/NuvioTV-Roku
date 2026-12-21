@@ -13,7 +13,7 @@ sub Groups_Init()
         g = m.gpRows.createChild("Group")
         g.translation = [0, r * 108]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/card.9.png"
+        bg.uri = "pkg:/images/det_glass.9.png"
         bg.width = 660
         bg.height = 100
         icon = g.createChild("Poster")
@@ -144,10 +144,10 @@ sub Live_ApplyGroup(resetSel as boolean)
         m.status.text = L("Cargando canales...")
         m.status.visible = true
     else if m.all.Count() = 0
-        m.status.text = L("No hay canales disponibles") + " · T02"
+        m.status.text = L("No hay canales disponibles") + Chr(10) + Chr(10) + L("Revisa las fuentes de TV en vivo en Ajustes.")
         if type(m.liveDiag) = "roAssociativeArray"
             d = m.liveDiag
-            m.status.text = m.status.text + Chr(10) + "Add-ons: " + ToInt(d.addons, 0).ToStr() + " | Manifestos: " + ToInt(d.manifests, 0).ToStr() + " | " + L("Catálogos") + ": " + ToInt(d.catalogs, 0).ToStr() + Chr(10) + "HTTP OK: " + ToInt(d.pages, 0).ToStr() + " | " + L("Fallos") + ": " + ToInt(d.failures, 0).ToStr() + " | " + L("Canales") + ": " + ToInt(d.channels, 0).ToStr()
+            print "[Live] empty guide catalogs="; ToInt(d.catalogs, 0); " failures="; ToInt(d.failures, 0)
             if Bool_Of(d.profileMismatch, false) then m.status.text = m.status.text + Chr(10) + L("Perfil no confirmado")
         end if
         m.status.visible = true
@@ -205,20 +205,23 @@ sub Groups_Render()
             node.icon.uri = icon
             node.icon.visible = icon <> ""
             if i = m.gpSel
-                node.bg.blendColor = "0xF2F2F7FF"
+                node.bg.uri = "pkg:/images/card.9.png"
+                node.bg.blendColor = "0xE8E8E8FF"
                 node.lb.color = "0x111114FF"
-                node.cnt.color = "0x3A3A44FF"
+                node.cnt.color = "0x303030FF"
                 node.icon.blendColor = "0x111114FF"
             else if i = m.groupIdx
-                node.bg.blendColor = "0x2C2C36F0"
+                node.bg.uri = "pkg:/images/det_glass.9.png"
+                node.bg.blendColor = "0x969696F0"
                 node.lb.color = "0xFFFFFFFF"
                 node.cnt.color = "0xE5E5EEFF"
-                node.icon.blendColor = "0xFFC94DFF"
+                node.icon.blendColor = "0xDDDDDDFF"
             else
-                node.bg.blendColor = "0x1A1A21E6"
+                node.bg.uri = "pkg:/images/det_glass.9.png"
+                node.bg.blendColor = "0x707070E6"
                 node.lb.color = "0xC9C9D6FF"
-                node.cnt.color = "0x80808EFF"
-                node.icon.blendColor = "0xFFC94DFF"
+                node.cnt.color = "0xBBBBBBFF"
+                node.icon.blendColor = "0xDDDDDDFF"
             end if
         end if
     end for

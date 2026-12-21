@@ -18,6 +18,9 @@
     <script type="text/brightscript" uri="pkg:/components/Iptv.brs" />
     <script type="text/brightscript" uri="pkg:/components/Addon.brs" />
     <script type="text/brightscript" uri="pkg:/components/LiveAddons.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveAdult.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveCategories.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveCache.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/IptvTask.brs" />
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
 </component>

@@ -1,3 +1,9 @@
+function Stream_DisplayName(stream as object) as string
+    name = Str_Of(stream.addonDisplay).Trim()
+    if name <> "" then return name
+    return Str_Of(stream.addon)
+end function
+
 function Stream_Build(s as object, url as string, addon as object, badgeRules as object, sizeBadges as boolean) as object
     name = Str_Lines(s.name)
     desc = Str_Lines(s.title)
@@ -39,6 +45,7 @@ function Stream_Build(s as object, url as string, addon as object, badgeRules as
         name: name
         desc: desc
         addon: addon.name
+        addonDisplay: Str_Of(addon.displayName)
         logo: addon.logo
         order: addon.order
         binge: binge
@@ -187,22 +194,37 @@ end function
 
 function Badge_Compile(rules as object) as object
     out = []
+    rejected = 0
     for each r in rules
         pattern = Str_Of(r.p)
         flags = ""
+        ' Imported JavaScript-style /pattern/imsx and leading PCRE flags.
+        literal = CreateObject("roRegex", "^/(.*)/([imsx]*)$", "s").Match(pattern)
+        if literal.Count() > 2
+            pattern = literal[1]
+            flags = literal[2]
+        end if
         re = CreateObject("roRegex", "^\(\?([imsx]+)\)", "i")
         found = re.Match(pattern)
         while found.Count() > 1
             f = LCase(found[1])
-            if Instr(1, f, "i") > 0 then flags = flags + "i"
-            if Instr(1, f, "m") > 0 then flags = flags + "m"
-            if Instr(1, f, "s") > 0 then flags = flags + "s"
+            if Instr(1, f, "i") > 0 and Instr(1, flags, "i") = 0 then flags = flags + "i"
+            if Instr(1, f, "m") > 0 and Instr(1, flags, "m") = 0 then flags = flags + "m"
+            if Instr(1, f, "s") > 0 and Instr(1, flags, "s") = 0 then flags = flags + "s"
+            if Instr(1, f, "x") > 0 and Instr(1, flags, "x") = 0 then flags = flags + "x"
             pattern = Mid(pattern, Len(found[0]) + 1)
             found = re.Match(pattern)
         end while
-        compiled = CreateObject("roRegex", pattern, flags)
-        if compiled <> invalid then out.Push({ re: compiled, i: r.i, n: r.n, c: r.c, t: r.t })
+        if pattern.Trim() <> ""
+            compiled = CreateObject("roRegex", pattern, flags)
+            if compiled <> invalid
+                out.Push({ re: compiled, i: r.i, n: r.n, c: r.c, t: r.t })
+            else
+                rejected = rejected + 1
+            end if
+        end if
     end for
+    if rejected > 0 then print "[Regex] incompatible badge rules="; rejected
     return out
 end function
 
@@ -384,7 +406,31 @@ function Autoplay_Prefer(streams as object, candidates as object) as object
     return good
 end function
 
-function Autoplay_Pick(streams as object, opts as object) as integer
+function Autoplay_Quality(s as object) as integer
+    text = LCase(Str_Of(s.name) + " " + Str_Of(s.desc) + " " + Str_Of(s.filename))
+    if m.autoQualityRegex = invalid
+        m.autoQualityRegex = [CreateObject("roRegex", "2160p|\b4k\b|\buhd\b", "i"), CreateObject("roRegex", "1440p|\bqhd\b", "i"), CreateObject("roRegex", "1080p|full[ ._-]*hd|\bfhd\b", "i"), CreateObject("roRegex", "720p|\bhd\b", "i"), CreateObject("roRegex", "480p|576p|360p|\bsd\b", "i")]
+    end if
+    for i = 0 to m.autoQualityRegex.Count() - 1
+        if m.autoQualityRegex[i].IsMatch(text) then return 5 - i
+    end for
+    return 0
+end function
+
+function Autoplay_Best(streams as object, candidates as object) as integer
+    best = -1
+    score = -1
+    for each i in candidates
+        q = Autoplay_Quality(streams[i])
+        if q > score
+            best = i
+            score = q
+        end if
+    end for
+    return best
+end function
+
+function Autoplay_Pick(streams as object, opts as object, final = false as boolean) as integer
     if streams = invalid or streams.Count() = 0 then return -1
     file = LCase(Str_Of(opts.file))
     if file <> ""
@@ -411,26 +457,42 @@ function Autoplay_Pick(streams as object, opts as object) as integer
     end if
     candidates = []
     for i = 0 to streams.Count() - 1
-        if allowed.Count() = 0 or allowed.DoesExist(streams[i].addon) then candidates.Push(i)
+        if allowed.Count() = 0 or allowed.DoesExist(streams[i].addon)
+            if not Stream_Unplayable(streams[i]) and not Audio_Unplayable(streams[i]) then candidates.Push(i)
+        end if
     end for
     if candidates.Count() = 0 then return -1
     candidates = Autoplay_Prefer(streams, candidates)
     if candidates.Count() = 0 then return -1
     if mode = "first" then return candidates[0]
+    if mode = "quality" then return Autoplay_Best(streams, candidates)
     pattern = Str_Of(opts.regex).Trim()
-    if pattern = "" then return -1
+    if pattern = "" then return Autoplay_Best(streams, candidates)
     re = CreateObject("roRegex", pattern, "i")
-    if re = invalid then return -1
+    if re = invalid
+        if final then print "[Auto] invalid preference regex"
+        return -1
+    end if
     exclusion = Autoplay_Exclusion(pattern)
+    matched = []
     for each i in candidates
         text = Stream_SearchText(streams[i])
         if re.IsMatch(text)
             if exclusion = invalid
-                return i
+                matched.Push(i)
             else if not exclusion.IsMatch(text)
-                return i
+                matched.Push(i)
             end if
         end if
     end for
+    if matched.Count() > 0 then return Autoplay_Best(streams, matched)
+    if not final then return -1
+    ' Do not silently bypass negative or other restrictive expressions.
+    ' Only the known quality presets may fall back to a different quality.
+    simple = LCase(pattern)
+    if pattern = "(2160p|4k|1080p)" or pattern = "(2160p|4k|remux)" or pattern = "(1080p|full\s*hd)" or pattern = "(720p|webrip|web-dl)" or simple = "4k" or simple = "2160p" or simple = "1080p" or simple = "720p" or simple = "480p" or simple = "(2160p|4k)"
+        print "[Auto] quality preference unavailable; using compatible quality"
+        return Autoplay_Best(streams, candidates)
+    end if
     return -1
 end function
