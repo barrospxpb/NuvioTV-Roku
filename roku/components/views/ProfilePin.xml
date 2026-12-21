@@ -1,24 +1,30 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="ProfilePin" extends="Group">
     <interface>
-        <field id="name" type="string" onChange="reset" />
+        <field id="face" type="assocarray" />
+        <field id="name" type="string" alwaysNotify="true" onChange="reset" />
         <field id="error" type="string" onChange="onError" />
         <field id="working" type="boolean" onChange="paintSupport" />
         <field id="pin" type="string" alwaysNotify="true" />
         <field id="cancel" type="boolean" alwaysNotify="true" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/ProfilePin.brs" />
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
     <children>
-        <Rectangle width="1920" height="1080" color="0x050507FF" />
-        <Label id="heading" translation="[160,190]" width="1600" horizAlign="center" wrap="true" maxLines="2" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="45" /> </Label>
-        <Group id="boxes" translation="[0,310]" />
-        <Label id="support" translation="[260,480]" width="1400" horizAlign="center" color="0xA9A9B8FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-        <Group id="keys" translation="[0,560]" />
-        <Label id="forgot" translation="[260,990]" width="1400" horizAlign="center" color="0x7C7C88FF" text="¿Olvidaste el PIN? Restablécelo desde tu cuenta en la web de Nuvio."> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+        <Rectangle width="1920" height="1080" color="0x0B0C11FF" />
+        <Poster width="1920" height="1080" uri="pkg:/images/legacy_original_login_bg.jpg" loadDisplayMode="scaleToFill" opacity="0.17" />
+        <Poster translation="[68,40]" width="94" height="104" uri="pkg:/images/legacy_brand_symbol.png" loadDisplayMode="scaleToFit" />
+        <Group id="avatar" translation="[159,213]" />
+        <Label id="heading" translation="[159,441]" width="830" height="84" color="0xF2F2F4FF" vertAlign="center"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="66" /> </Label>
+        <Label id="support" translation="[159,534]" width="830" height="84" color="0xB9BAC1FF" wrap="true" maxLines="2" lineSpacing="0"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+        <Group id="boxes" translation="[159,624]" />
+        <Label id="forgot" translation="[159,783]" width="830" height="84" color="0x85868FFF" wrap="true" maxLines="2" text="¿Olvidaste el PIN? Restablécelo desde tu cuenta en la web de Nuvio."> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+        <Poster translation="[1026,213]" width="735" height="654" uri="pkg:/images/pin_card.png" />
+        <Group id="keys" translation="[1077,264]" />
     </children>
 </component>

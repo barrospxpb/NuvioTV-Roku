@@ -105,6 +105,7 @@ sub Live_PinAsk(group as string)
     end if
     m.pinMode = "iptv"
     m.pinGroup = group
+    m.pinPad.face = invalid
     m.pinPad.name = group
     m.pinPad.error = ""
     m.pinPad.working = false

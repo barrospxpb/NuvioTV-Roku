@@ -80,7 +80,7 @@ sub onAuthStarted(event as object)
     if not m.auth.visible or m.login = invalid then return
     r = task.result
     if not Bool_Of(r.ok, false)
-        m.auth.status = "Não foi possível gerar o QR. Selecione Novo QR para tentar novamente."
+        m.auth.status = "Não foi possível gerar o QR. Selecione Novo código para tentar novamente."
         m.auth.qr = ""
         return
     end if
@@ -117,7 +117,7 @@ sub Auth_Approved()
     ' QR approved is not yet "ready": wait for authenticated profiles.
     if m.authProfileTask <> invalid then return
     if St_Integrations().nuvioAccess = ""
-        m.auth.status = "A autorização não gerou uma sessão válida. Tente Novo QR."
+        m.auth.status = "A autorização não gerou uma sessão válida. Selecione Novo código."
         m.loginTimer.control = "stop"
         return
     end if
