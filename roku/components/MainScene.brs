@@ -359,6 +359,7 @@ end sub
 
 sub Pin_Open(profile as object)
     m.pinProfile = profile
+    m.pinPad.face = { avatar: Str_Of(profile.avatar), color: St_ProfileColor(St_ProfileIndex(St_Profiles(), Str_Of(profile.id))) }
     m.pinPad.name = Str_Of(profile.name)
     m.pinPad.error = ""
     m.pinPad.working = false

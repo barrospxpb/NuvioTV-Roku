@@ -1,22 +1,10 @@
 sub init()
-    m.leftTitle = m.top.findNode("leftTitle")
-    m.leftDesc = m.top.findNode("leftDesc")
-    m.leftHint = m.top.findNode("leftHint")
-    m.cardTitle = m.top.findNode("cardTitle")
-    m.cardSub = m.top.findNode("cardSub")
     m.qrImage = m.top.findNode("qrImage")
     m.qrSpin = m.top.findNode("qrSpin")
     m.codeText = m.top.findNode("codeText")
-    m.siteText = m.top.findNode("siteText")
+    m.site = m.top.findNode("site")
     m.statusText = m.top.findNode("statusText")
-    m.terms = m.top.findNode("terms")
     m.buttonsGroup = m.top.findNode("buttons")
-    m.cardTitle.font.size = 46
-    m.cardSub.font.size = 30
-    m.statusText.font.size = 28
-    m.terms.font.size = 24
-    m.codeText.font.size = 34
-    m.siteText.font.size = 24
     m.qrSpin.poster.uri = "pkg:/images/spinner.png"
     m.qrSpin.poster.width = 96
     m.qrSpin.poster.height = 96
@@ -28,38 +16,35 @@ sub init()
 end sub
 
 sub render()
-    m.cardTitle.text = "Conectar à conta"
-    m.cardSub.text = "Escaneie o QR Code com seu celular"
-    m.terms.text = "Ao entrar, você concorda com os Termos do Nuvio."
-    defs = [{ id: "refresh", label: "Novo QR" }]
+    m.top.findNode("title").text = "Bem-vindo ao Nuvio"
+    m.top.findNode("lead").text = "Aponte a câmera do celular para o código" + Chr(10) + "e entre com sua conta."
+    m.top.findNode("terms").text = "Ao entrar, você concorda com os Termos do Nuvio."
+    defs = [{ id: "refresh", label: "Novo código" }]
     if m.top.mode <> "onboarding" then defs.Push({ id: "back", label: "Voltar" })
     buildButtons(defs)
-    onHint()
 end sub
 
 sub buildButtons(defs as object)
     m.buttonsGroup.removeChildrenIndex(m.buttonsGroup.getChildCount(), 0)
     m.buttons = []
-    widths = [242, 414]
+    w = 252
     gap = 18
-    x = 100
+    x = Int((735 - defs.Count() * w - (defs.Count() - 1) * gap) / 6) * 3
     for i = 0 to defs.Count() - 1
         g = m.buttonsGroup.createChild("Group")
         g.translation = [x, 0]
         bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/legacy_login_button_dark.png"
-        bg.width = widths[i]
-        bg.height = 76
+        bg.width = w
+        bg.height = 72
         label = g.createChild("Label")
-        label.font = NV_InterFont("Regular", 36)
-        label.font.size = 30
-        label.width = widths[i]
-        label.height = 76
+        label.font = NV_InterFont("Bold", 30)
+        label.width = w
+        label.height = 72
         label.horizAlign = "center"
         label.vertAlign = "center"
         label.text = defs[i].label
         m.buttons.Push({ id: defs[i].id, bg: bg, label: label })
-        x = x + widths[i] + gap
+        x = x + w + gap
     end for
     if m.index >= m.buttons.Count() then m.index = 0
     paint()
@@ -69,10 +54,10 @@ sub paint()
     for i = 0 to m.buttons.Count() - 1
         b = m.buttons[i]
         if i = m.index
-            b.bg.uri = "pkg:/images/legacy_login_button_white.png"
-            b.label.color = "0x0D0D0DFF"
+            b.bg.uri = "pkg:/images/login_btn_on.png"
+            b.label.color = "0x0B0C0EFF"
         else
-            b.bg.uri = "pkg:/images/legacy_login_button_dark.png"
+            b.bg.uri = "pkg:/images/login_btn_off.png"
             b.label.color = "0xFFFFFFFF"
         end if
     end for
@@ -80,14 +65,14 @@ end sub
 
 sub onQr()
     url = m.top.qr
-    m.siteText.text = ""
+    m.site.visible = false
     if url = ""
         m.qrImage.uri = ""
         m.qrSpin.visible = true
         m.qrSpin.control = "start"
         return
     end if
-    if Instr(1, url, "nuvio.tv") > 0 then m.siteText.text = "nuvio.tv/link"
+    if Instr(1, url, "nuvio.tv") > 0 then m.site.visible = true
     m.qrImage.uri = "https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=0&data=" + url.EncodeUriComponent()
 end sub
 
@@ -99,20 +84,11 @@ sub onQrStatus()
 end sub
 
 sub onCode()
-    if m.top.code = ""
-        m.codeText.text = ""
-    else
-        m.codeText.text = "Código: " + m.top.code
-    end if
+    m.codeText.text = m.top.code
 end sub
 
 sub onStatus()
     m.statusText.text = m.top.status
-end sub
-
-sub onHint()
-    ' This UI intentionally starts without addon/account claims. Guest is clean.
-    m.leftHint.text = ""
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

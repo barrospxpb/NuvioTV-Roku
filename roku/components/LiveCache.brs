@@ -5,7 +5,7 @@ function LC_Path() as string
 end function
 
 function LC_Sig(addons as object) as string
-    return "1:" + LA_Digest(addons.Join("|"))
+    return "2:" + LA_Digest(addons.Join("|"))
 end function
 
 function LC_Read(addons as object) as dynamic

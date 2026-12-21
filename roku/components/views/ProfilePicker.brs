@@ -1,13 +1,13 @@
 sub init()
-    m.statusText = m.top.findNode("statusText")
     m.row = m.top.findNode("row")
-    m.glow = invalid
-    m.top.findNode("heading").font.size = 52
-    m.top.findNode("subheading").font.size = 32
-    m.statusText.font.size = 32
     m.items = []
     m.index = 0
 end sub
+
+' Medidas multiplas de 3 ficam exatas em 720p.
+function Pick_R3(v as dynamic) as integer
+    return Int(v / 3 + 0.5) * 3
+end function
 
 sub build()
     m.row.removeChildrenIndex(m.row.getChildCount(), 0)
@@ -18,100 +18,126 @@ sub build()
     for each p in list
         entries.Push({ id: p.id, name: Str_Glyphs(Str_Of(p.name)), color: p.color, avatar: Str_Of(p.avatar), pin: p.pin = true })
     end for
-    if entries.Count() < 8 then entries.Push({ id: "__add", name: L("Agregar"), color: "3A3A46" })
+    if entries.Count() < 8 then entries.Push({ id: "__add", name: L("Agregar"), color: "", avatar: "", pin: false })
     n = entries.Count()
-    size = 224
-    gap = 72
-    if n * size + (n - 1) * gap > 1760
-        gap = 48
-        size = Int((1760 - (n - 1) * gap) / n)
-        if size > 224 then size = 224
+    m.size = 210
+    m.big = 264
+    m.gap = 66
+    if (n - 1) * (m.size + m.gap) + m.big > 1740
+        m.gap = 48
+        m.size = Int((1740 - (n - 1) * m.gap) / (n + 0.26) / 3) * 3
+        if m.size > 210 then m.size = 210
+        m.big = Pick_R3(m.size * 264 / 210)
     end if
-    k = size / 224
-    total = n * size + (n - 1) * gap
-    x = Int((1920 - total) / 2)
+    m.left = Pick_R3((1920 - (n - 1) * (m.size + m.gap) - m.big) / 2)
     for each e in entries
         g = m.row.createChild("Group")
-        g.translation = [x, 0]
         ring = g.createChild("Poster")
-        ring.uri = "pkg:/images/legacy_profile_ring_v2.png"
-        ring.width = size + 30
-        ring.height = size + 30
-        ring.translation = [-15, -15]
+        ring.uri = "pkg:/images/prof_ring.png"
         ring.visible = false
-        circle = g.createChild("Poster")
-        circle.uri = "pkg:/images/c/d220.png"
-        circle.width = size
-        circle.height = size
-        circle.blendColor = "0x" + e.color + "FF"
-        initial = g.createChild("Label")
-        initial.width = size
-        initial.height = size
+        face = g.createChild("Group")
+        circle = face.createChild("Poster")
+        initial = face.createChild("Label")
         initial.horizAlign = "center"
         initial.vertAlign = "center"
-        initial.font = NV_InterFont("Bold", 45)
-        initial.font.size = Int(96 * k)
-        initial.color = "0xFFFFFFFF"
         if e.id = "__add"
+            circle.uri = "pkg:/images/prof_add.png"
+            initial.color = "0xC9CAD0FF"
             initial.text = "+"
+        else if e.avatar <> ""
+            circle.uri = "pkg:/images/prof_add.png"
         else
+            circle.uri = "pkg:/images/c/d220.png"
+            circle.blendColor = "0x" + e.color + "FF"
+            initial.color = "0xFFFFFFFF"
             initial.text = UCase(Left(e.name, 1))
         end if
-        if Str_Of(e.avatar) <> ""
-            mask = g.createChild("MaskGroup")
+        mask = invalid
+        pic = invalid
+        if e.avatar <> ""
+            mask = face.createChild("MaskGroup")
             mask.maskUri = "pkg:/images/c/d220.png"
-            Mask_Apply(mask, size, size)
             pic = mask.createChild("Poster")
-            pic.width = size
-            pic.height = size
-            pic.loadWidth = 220
-            pic.loadHeight = 220
+            pic.loadWidth = 264
+            pic.loadHeight = 264
             pic.loadDisplayMode = "scaleToZoom"
-            pic.uri = Mask_Circle(e.avatar, 220)
+            pic.uri = Mask_Circle(e.avatar, 264)
         end if
-        if e.pin = true
+        shade = face.createChild("Poster")
+        shade.uri = "pkg:/images/c/d220.png"
+        shade.blendColor = "0x0D0B1254"
+        badge = invalid
+        lock = invalid
+        if e.pin
             badge = g.createChild("Poster")
-            badge.uri = "pkg:/images/c/d64.png"
-            b = Int(64 * k)
-            badge.width = b
-            badge.height = b
-            badge.translation = [size - Int(60 * k), size - Int(60 * k)]
-            badge.blendColor = "0x0C0C0FFF"
+            badge.uri = "pkg:/images/prof_badge.png"
             lock = g.createChild("Poster")
             lock.uri = "pkg:/images/s/ic_lock_32.png"
-            lock.width = Int(32 * k)
-            lock.height = Int(32 * k)
-            lock.translation = [size - Int(44 * k), size - Int(44 * k)]
-            lock.blendColor = "0xFFFFFFFF"
         end if
         name = g.createChild("Label")
-        pad = Int((gap - 10) / 2)
-        if pad > 40 then pad = 40
-        name.translation = [-pad, size + 26]
-        name.width = size + pad * 2
         name.horizAlign = "center"
-        name.font = NV_InterFont("Bold", 36)
-        name.color = "0xB4B4C0FF"
-        if k < 1 then name.font.size = Int(34 * k + 4)
+        name.vertAlign = "center"
+        name.height = 48
         name.text = e.name
-        m.items.Push({ id: e.id, ring: ring, name: name, color: e.color })
-        x = x + size + gap
+        m.items.Push({ id: e.id, group: g, ring: ring, circle: circle, initial: initial, mask: mask, pic: pic, shade: shade, badge: badge, lock: lock, name: name, on: invalid })
     end for
     if m.index >= m.items.Count() then m.index = 0
     paint()
 end sub
 
+' O perfil em foco e maior; os que vem depois dele andam para a direita.
 sub paint()
+    x = m.left
     for i = 0 to m.items.Count() - 1
+        it = m.items[i]
         focused = i = m.index
-        m.items[i].ring.visible = focused
-        if focused
-            m.items[i].name.color = "0xFFFFFFFF"
-            m.statusText.text = "Continuar como " + m.items[i].name.text
-        else
-            m.items[i].name.color = "0x8E8E9CFF"
-        end if
+        s = m.size
+        if focused then s = m.big
+        it.group.translation = [x, 552 - Int(s / 2)]
+        if it.on = invalid or it.on <> focused then resize(it, s, focused)
+        it.on = focused
+        x = x + s + m.gap
     end for
+end sub
+
+sub resize(it as object, s as integer, focused as boolean)
+    it.ring.visible = focused
+    it.ring.width = s + 30
+    it.ring.height = s + 30
+    it.ring.translation = [-15, -15]
+    it.circle.width = s
+    it.circle.height = s
+    it.initial.width = s
+    it.initial.height = s
+    it.initial.font = NV_InterFont("Bold", Int(s * 0.42))
+    it.shade.width = s
+    it.shade.height = s
+    it.shade.visible = not focused
+    if it.mask <> invalid
+        Mask_Apply(it.mask, s, s)
+        it.pic.width = s
+        it.pic.height = s
+    end if
+    if it.badge <> invalid
+        b = Pick_R3(s * 0.28)
+        ic = Pick_R3(b * 0.42)
+        it.badge.width = b
+        it.badge.height = b
+        it.badge.translation = [s - b + 6, s - b + 6]
+        it.lock.width = ic
+        it.lock.height = ic
+        it.lock.translation = [s - b + 6 + Int((b - ic) / 2), s - b + 6 + Int((b - ic) / 2)]
+    end if
+    k = m.size / 210
+    it.name.width = s + m.gap - 12
+    it.name.translation = [-Int((m.gap - 12) / 2), Int(s / 2) + Int(m.big / 2) + 36]
+    if focused
+        it.name.color = "0xFFFFFFFF"
+        it.name.font = NV_InterFont("Bold", Int(39 * k))
+    else
+        it.name.color = "0x8E8E9CFF"
+        it.name.font = NV_InterFont("Bold", Int(30 * k))
+    end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

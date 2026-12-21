@@ -345,6 +345,15 @@ sub render()
     if m.hideImdb then rating = ""
     m.imdb.visible = rating <> ""
     m.rating.visible = rating <> ""
+    ' Invisivel, o selo ainda ocupava lugar na linha; sem nota ele sai do grupo.
+    inRow = m.metaRow.getChildCount() > 1
+    if rating <> "" and not inRow
+        m.metaRow.insertChild(m.imdb, 0)
+        m.metaRow.insertChild(m.rating, 1)
+    else if rating = "" and inRow
+        m.metaRow.removeChild(m.imdb)
+        m.metaRow.removeChild(m.rating)
+    end if
     if rating <> ""
         if m.homeStyleApplied or m.top.detailRefined
             m.metaRow.itemSpacings = [10]
@@ -355,7 +364,6 @@ sub render()
         end if
     else
         m.metaRow.itemSpacings = [0]
-        m.imdb.width = 0
     end if
     m.rating.text = rating
     m.metaLine.text = textOf(d.metaLine)

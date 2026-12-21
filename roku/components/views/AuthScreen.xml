@@ -5,7 +5,7 @@
     <field id="qr" type="string" onChange="onQr" />
     <field id="code" type="string" onChange="onCode" />
     <field id="status" type="string" onChange="onStatus" />
-    <field id="hint" type="string" onChange="onHint" />
+    <field id="hint" type="string" />
     <field id="event" type="assocarray" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="pkg:/components/InterTypography.brs" />
@@ -17,22 +17,22 @@
     <Rectangle width="1920" height="1080" color="0x0B0C11FF" />
     <Poster width="1920" height="1080" uri="pkg:/images/legacy_original_login_bg.jpg" loadDisplayMode="scaleToFill" opacity="0.17" />
     <Poster translation="[68,40]" width="94" height="104" uri="pkg:/images/legacy_brand_symbol.png" loadDisplayMode="scaleToFit" />
-    <!-- Retained hidden nodes keep upstream AuthScreen interface compatible. -->
-    <Label id="leftTitle" visible="false"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="36" /> </Label><Label id="leftDesc" visible="false"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="36" /> </Label><Label id="leftHint" visible="false"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="36" /> </Label>
-    <Group translation="[942,114]">
-      <Poster width="876" height="890" uri="pkg:/images/legacy_login_panel.png" loadDisplayMode="scaleToFill" />
-      <Label id="cardTitle" translation="[25,48]" width="826" height="62" horizAlign="center" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="45" /> </Label>
-      <Label id="cardSub" translation="[40,118]" width="796" height="48" horizAlign="center" color="0xB3B3B3FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-      <Poster translation="[258,196]" width="360" height="360" uri="pkg:/images/legacy_login_qr_paper.png" />
-      <Poster id="qrImage" translation="[276,214]" width="324" height="324" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToFit" />
-      <BusySpinner id="qrSpin" translation="[390,328]" visible="false" />
-      <Label id="codeText" translation="[20,558]" width="836" height="48" horizAlign="center" color="0xFFFFFFFF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="36" /> </Label>
-      <Label id="siteText" translation="[20,600]" width="836" height="30" horizAlign="center" color="0xB3B3B3FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-      <Poster translation="[36,626]" width="804" height="64" uri="pkg:/images/legacy_login_status.png" />
-      <Label id="statusText" translation="[36,626]" width="804" height="64" horizAlign="center" vertAlign="center" color="0xB3B3B3FF" maxLines="1"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-      <Label id="loginInfo" translation="[47,698]" width="780" height="38" horizAlign="center" color="0xA6A6B0FF" text="Confirme o acesso no celular para continuar."> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-      <Label id="terms" translation="[30,751]" width="816" height="34" horizAlign="center" color="0x999999FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
-      <Group id="buttons" translation="[0,800]" />
+    <Label id="title" translation="[159,432]" width="830" height="84" color="0xF2F2F4FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="66" /> </Label>
+    <Label id="lead" translation="[159,531]" width="750" height="108" color="0xB9BAC1FF" wrap="true" maxLines="2" lineSpacing="6"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="33" /> </Label>
+    <Group translation="[1026,120]">
+      <Poster width="735" height="840" uri="pkg:/images/login_card.png" />
+      <Poster translation="[174,60]" width="384" height="384" uri="pkg:/images/login_paper.png" />
+      <Poster id="qrImage" translation="[204,90]" width="324" height="324" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToFit" />
+      <BusySpinner id="qrSpin" translation="[318,204]" visible="false" />
+      <LayoutGroup id="site" translation="[366,474]" layoutDirection="horiz" horizAlignment="center" itemSpacings="[8]" visible="false">
+        <Label text="ou acesse" color="0xA9AAB2FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+        <Label text="nuvio.tv/link" color="0xF2F2F4FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="27" /> </Label>
+        <Label text="e digite" color="0xA9AAB2FF"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+      </LayoutGroup>
+      <Label id="codeText" translation="[30,510]" width="675" height="78" color="0xF2F2F4FF" horizAlign="center" vertAlign="center"> <Font role="font" uri="pkg:/fonts/InterDisplay-Bold.ttf" size="60" /> </Label>
+      <Label id="statusText" translation="[30,591]" width="675" height="78" color="0xC9CAD0FF" horizAlign="center" vertAlign="center" wrap="true" maxLines="2"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="27" /> </Label>
+      <Group id="buttons" translation="[0,675]" />
+      <Label id="terms" translation="[30,768]" width="675" height="36" color="0x85868FFF" horizAlign="center" vertAlign="center"> <Font role="font" uri="pkg:/fonts/InterDisplay-Regular.ttf" size="21" /> </Label>
     </Group>
   </children>
 </component>

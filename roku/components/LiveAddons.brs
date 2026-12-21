@@ -53,6 +53,20 @@ function LA_ActiveBases(p as object) as object
     return []
 end function
 
+' -3 = endereco invalido; 200 aqui = resposta que nao era JSON.
+function LA_MayReturn(code as integer) as boolean
+    return code <> -3 and (code <= 0 or code >= 500)
+end function
+
+function LA_NameOf(base as string, hints as dynamic, index as integer) as string
+    if type(hints) = "roArray"
+        for each h in hints
+            if Str_Of(h.base) = base and Str_Of(h.name) <> "" then return Str_Of(h.name)
+        end for
+    end if
+    return "Add-on " + (index + 1).ToStr()
+end function
+
 function LA_Load(addons as object, hints as dynamic) as object
     out = []
     errors = []
@@ -69,7 +83,28 @@ function LA_Load(addons as object, hints as dynamic) as object
     for each base in addons
         if LA_Http(base) then bases.Push(base)
     end for
-    manifests = Http_FetchHook(urls, 12000, 0, 6, invalid).data
+    got = Http_FetchHook(urls, 12000, 0, 6, invalid)
+    manifests = got.data
+    codes = got.codes
+    ' Addon que nao respondeu ganha mais uma chance; recusa (401, 403, 429) nao se repete.
+    again = []
+    spots = []
+    for i = 0 to urls.Count() - 1
+        code = codes[i]
+        if manifests[i] = invalid then print "[Live] addon"; i + 1; " failed code="; code
+        if manifests[i] = invalid and LA_MayReturn(code)
+            again.Push(urls[i])
+            spots.Push(i)
+        end if
+    end for
+    if again.Count() > 0
+        got = Http_FetchHook(again, 12000, 0, 3, invalid)
+        for i = 0 to spots.Count() - 1
+            manifests[spots[i]] = got.data[i]
+            codes[spots[i]] = got.codes[i]
+            print "[Live] addon"; spots[i] + 1; " retry code="; got.codes[i]
+        end for
+    end if
     for i = 0 to bases.Count() - 1
         man = manifests[i]
         if type(man) = "roAssociativeArray"
@@ -96,8 +131,13 @@ function LA_Load(addons as object, hints as dynamic) as object
             end for
         else if man = invalid
             ' Never display the manifest URL; it can contain private credentials.
-            errors.Push("Add-on " + (i + 1).ToStr())
             diag.failures = diag.failures + 1
+            ' Falha passageira: avisa, e a lista guardada e refeita na proxima abertura.
+            ' Endereco recusado, apagado ou invalido nao volta sozinho; nao avisa nem baixa tudo toda vez.
+            if LA_MayReturn(codes[i])
+                errors.Push(LA_NameOf(bases[i], hints, i))
+                diag.partial = true
+            end if
         end if
     end for
     ' Reuse catalogs already discovered by Home, only for current profile bases.

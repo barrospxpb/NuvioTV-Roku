@@ -34,12 +34,13 @@ Built with **BrightScript** and **SceneGraph**.
 
 **PT-BR:** O NuvioTV-Roku é um cliente independente e não oficial para Roku OS, inspirado no ecossistema Nuvio. O objetivo é oferecer uma experiência nativa em dispositivos Roku. Este projeto não é um aplicativo oficial do Nuvio ou do BestCine.
 
-## What's new in 2.0 beta (build 156) / Novidades da 2.0 beta
+## What's new in 2.0 beta (build 164) / Novidades da 2.0 beta
 
 **EN**
 - New look for Discover, collections, title details, Library and Settings
 - Live TV organized by category, with a cached channel list; adult categories are always hidden
 - Two new sidebar styles, in Settings > Layout
+- New sign-in, profile and PIN screens
 - Open an actor or studio to see their titles
 - Trailers dubbed in Brazilian Portuguese when available
 - If a source fails, the app tries another one automatically
@@ -50,6 +51,7 @@ Built with **BrightScript** and **SceneGraph**.
 - Visual novo no Descobrir, nas coleções, nos detalhes, na Biblioteca e nas Configurações
 - TV ao vivo por categorias, com a lista de canais guardada; categorias adultas ficam sempre ocultas
 - Dois visuais novos para a barra lateral, em Configurações > Layout
+- Telas novas de entrada, perfis e PIN
 - Abra um ator ou estúdio para ver os títulos dele
 - Trailers dublados em português do Brasil, quando existem
 - Se uma fonte falha, o app tenta outra sozinho
