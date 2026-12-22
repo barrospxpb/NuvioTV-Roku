@@ -390,7 +390,11 @@ sub Grid_Split(root as object, row as object, cap as boolean)
         end if
         tile = CreateObject("roSGNode", "ContentNode")
         tile.title = L("Ver todo")
-        tile.addFields({ itemType: "seeall", gridKey: key, metaId: "", idx: shown })
+        arts = []
+        for i = shown to items.Count() - 1
+            if arts.Count() < 3 and items[i].HDPosterUrl <> "" then arts.Push(items[i].HDPosterUrl)
+        end for
+        tile.addFields({ itemType: "seeall", gridKey: key, metaId: "", idx: shown, arts: arts })
         chunk.appendChild(tile)
     end if
     root.appendChild(chunk)

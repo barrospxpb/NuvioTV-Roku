@@ -97,7 +97,7 @@ sub Nav_Place(mode as string)
     m.railX = 36
     m.railY = 36
     if mode = "island"
-        m.railX = 30
+        m.railX = 57
         m.railY = Int((1080 - m.railH) / 6) * 3
     end if
     m.rowY = []
@@ -123,28 +123,49 @@ function Nav_Panel(w as integer, art as string) as object
     bottom.height = 48
     bottom.translation = [0, m.railH - 48]
     full = m.railH - 96
+    ' Vidro prata: corpo mais claro so na barra fechada; borda prateada nas duas.
+    silver = art = "rail_g"
+    glass = silver or art = "rail_gw"
+    tones = [[58, 31], [59, 32], [65, 36]]
+    solid = "F5"
+    if silver
+        tones = [[92, 48], [94, 49], [102, 56]]
+        solid = "E6"
+    end if
     y = 0
     while y < full
         part = 18
         if y + part > full then part = full - y
         k = y / full
         tone = ""
-        for each pair in [[58, 31], [59, 32], [65, 36]]
+        for each pair in tones
             tone = tone + Right("0" + StrI(Int(pair[0] + (pair[1] - pair[0]) * k + 0.5), 16).Trim(), 2)
         end for
         strip = g.createChild("Rectangle")
         strip.translation = [0, 48 + y]
         strip.width = w
         strip.height = part
-        strip.color = "0x" + tone + "F5"
+        strip.color = "0x" + tone + solid
         y = y + part
     end while
+    if silver
+        ' Brilho do vidro: forte na esquerda, some no meio e volta um pouco na direita.
+        for i = 0 to 12
+            shine = 87 - 8 * i
+            if i > 6 then shine = 39 + 3 * (i - 6)
+            glow = g.createChild("Rectangle")
+            glow.translation = [i * 6, 48]
+            glow.width = 6
+            glow.height = full
+            glow.color = "0xFFFFFF" + Right("0" + StrI(shine, 16).Trim(), 2)
+        end for
+    end if
     for each x in [0, w - 3]
         side = g.createChild("Rectangle")
         side.translation = [x, 48]
         side.width = 3
         side.height = full
-        side.color = "0xFFFFFF2E"
+        if glass then side.color = "0xC9CBD2FF" else side.color = "0xFFFFFF2E"
     end for
     inset = 36
     if w < 200 then inset = 24
@@ -152,7 +173,7 @@ function Nav_Panel(w as integer, art as string) as object
     rule.translation = [inset, m.lineY]
     rule.width = w - inset * 2
     rule.height = 3
-    rule.color = "0xFFFFFF1F"
+    if silver then rule.color = "0xFFFFFF40" else rule.color = "0xFFFFFF1F"
     return g
 end function
 
@@ -165,11 +186,17 @@ sub Nav_Frame(mode as string, expanded as boolean)
         m.wide = invalid
         if mode <> "fixed"
             Nav_Place(mode)
-            if mode = "island" then m.small = Nav_Panel(96, "rail_s")
-            m.wide = Nav_Panel(396, "rail_w")
+            if mode = "island"
+                m.small = Nav_Panel(78, "rail_g")
+                m.wide = Nav_Panel(396, "rail_gw")
+                ' Aberta, a barra moderna sobra 9 para a esquerda: os icones ficam no mesmo lugar.
+                m.wide.translation = [m.railX - 9, m.railY]
+            else
+                m.wide = Nav_Panel(396, "rail_w")
+            end if
         end if
     end if
-    m.veil.visible = expanded and mode <> "fixed"
+    m.veil.visible = expanded
     if m.small <> invalid then m.small.visible = not expanded
     if m.wide <> invalid then m.wide.visible = expanded
     if m.top.blur then m.frame.opacity = 0.82 else m.frame.opacity = 1
@@ -195,11 +222,6 @@ sub Nav_Build()
     for each d in m.defs
         g = m.entries.createChild("Group")
         g.translation = [48, d.y]
-        pill = g.createChild("Poster")
-        pill.uri = "pkg:/images/pill.9.png"
-        pill.width = 76
-        pill.height = 76
-        pill.visible = false
         capBox = g.createChild("Group")
         capBox.visible = false
         cap = Nav_Cap(capBox, 72, 2)
@@ -245,7 +267,18 @@ sub Nav_Build()
         label.font = NV_InterFont("Bold", 36)
         label.text = d.label
         label.visible = false
-        m.nodes.Push({ group: g, pill: pill, cap: cap, icon: icon, initial: initial, label: label })
+        note = invalid
+        if d.id = "profile"
+            note = g.createChild("Label")
+            note.translation = [104, 40]
+            note.width = 300
+            note.height = 30
+            note.vertAlign = "center"
+            note.font = NV_InterFont("Regular", 22)
+            note.text = L("Cambiar de perfil")
+            note.visible = false
+        end if
+        m.nodes.Push({ group: g, note: note, cap: cap, icon: icon, initial: initial, label: label })
     end for
     if m.index <> invalid and m.index >= m.defs.Count() then m.index = m.defs.Count() - 1
     paint()
@@ -344,13 +377,23 @@ sub paint()
         k = "n" + i.ToStr()
         if mode = "fixed"
             Nav_Put(n.group, k, "translation", [48.0, d.y + 0.0])
-            Nav_Put(n.label, k + "l", "translation", [104.0, 0.0])
+            if d.id <> "profile" then Nav_Put(n.label, k + "l", "translation", [89.0, 0.0])
         else
             ' A linha tem 76 de caixa e 72 de pilula: 2 de folga de cada lado.
-            Nav_Put(n.group, k, "translation", [m.railX + 10.0, m.rowY[i] - 2.0])
+            edge = 10.0
+            if mode = "island" then edge = 1.0
+            Nav_Put(n.group, k, "translation", [m.railX + edge, m.rowY[i] - 2.0])
             Nav_Put(n.label, k + "l", "translation", [89.0, 0.0])
         end if
         Nav_Put(n.label, k + "l", "visible", expanded)
+        if n.note <> invalid
+            ' Na barra fixa o nome sobe um pouco e abre lugar para "Trocar de perfil".
+            Nav_Put(n.note, k + "s", "visible", expanded and mode = "fixed")
+            if mode = "fixed"
+                Nav_Put(n.label, k + "l", "translation", [89.0, -11.0])
+                Nav_Put(n.note, k + "s", "translation", [89.0, 41.0])
+            end if
+        end if
         Nav_Item(i, expanded, mode)
         if d.id = "profile"
             name = m.top.profileName
@@ -371,32 +414,34 @@ sub Nav_Item(i as integer, expanded as boolean, mode as string)
     k = "n" + i.ToStr()
     isActive = d.id = m.top.active and d.id <> "profile"
     isFocused = expanded and i = m.index
-    fixed = mode = "fixed"
-    Nav_Put(n.pill, k + "p", "visible", fixed and (isFocused or isActive))
-    Nav_Put(n.cap.group, k + "c", "visible", not fixed and (isFocused or isActive))
-    if fixed
-        if isFocused
-            Nav_Put(n.pill, k + "p", "blendColor", "0xFFFFFFFF")
-            Nav_Put(n.pill, k + "p", "width", 380.0)
-        else
-            Nav_Put(n.pill, k + "p", "blendColor", "0x2A2A33FF")
-            Nav_Put(n.pill, k + "p", "width", 76.0)
-        end if
-    else if isFocused
+    Nav_Put(n.cap.group, k + "c", "visible", isFocused or isActive)
+    if isFocused
         Nav_CapSet(n.cap, "glass_focus", 372)
     else if isActive
-        if expanded then Nav_CapSet(n.cap, "glass_sel", 372) else Nav_CapSet(n.cap, "glass_sel", 72)
+        if expanded
+            Nav_CapSet(n.cap, "glass_sel", 372)
+        else if mode = "island"
+            Nav_CapSet(n.cap, "glass_focus", 72)
+        else
+            Nav_CapSet(n.cap, "glass_sel", 72)
+        end if
     end if
     text = "0xD8D8E0FF"
-    ink = "0x8E8E9CFF"
-    if not fixed then ink = "0xA3A4ADFF"
+    ink = "0xA3A4ADFF"
     if isActive then ink = "0xFFFFFFFF"
-    if isActive and not fixed then text = "0xFFFFFFFF"
+    if isActive then text = "0xFFFFFFFF"
+    if mode = "island" and not expanded
+        ' Na barra prata fechada a pagina atual e prateada, com o icone escuro.
+        if isActive then ink = "0x0B0C0EFF" else ink = "0xF2F2F5FF"
+    end if
     if isFocused
         text = "0x0B0C0EFF"
         ink = "0x0B0C0EFF"
     end if
     Nav_Put(n.label, k + "l", "color", text)
+    if n.note <> invalid
+        if isFocused then Nav_Put(n.note, k + "s", "color", "0x3A3B42FF") else Nav_Put(n.note, k + "s", "color", "0x9A9BA5FF")
+    end if
     if d.id <> "profile"
         Nav_Put(n.icon, k + "i", "blendColor", ink)
     else if m.top.profileColor <> ""

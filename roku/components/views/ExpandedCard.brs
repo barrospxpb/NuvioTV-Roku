@@ -1,5 +1,6 @@
 sub init()
     m.ring = m.top.findNode("ring")
+    m.ring.uri = Ring_Uri()
     m.caps = m.top.findNode("caps")
     m.capTl = m.top.findNode("capTl")
     m.capTr = m.top.findNode("capTr")
@@ -27,9 +28,30 @@ sub init()
     m.top.visible = false
 end sub
 
+sub Card_Fx()
+    if m.fxTried = true then return
+    m.fxTried = true
+    m.fx = Fx_Attach(m.art, 22.0)
+    print "[Diag] cantos: "; m.fx <> invalid
+    if m.fx = invalid then return
+    m.fxBase = Fx_Attach(m.base, 22.0)
+    if m.fxBase = invalid then m.base.visible = false
+    m.fxShade = Fx_Attach(m.shade, 19.0)
+    shadeUri = m.shade.uri
+    m.shade.uri = ""
+    m.shade.uri = shadeUri
+    i = 0
+    for each n in [m.base, m.art, m.shade]
+        m.top.insertChild(n, i)
+        i = i + 1
+    end for
+    m.mask.visible = false
+end sub
+
 sub onData()
     d = m.top.data
     if d = invalid then return
+    Card_Fx()
     m.fromW = d.fromW
     m.toW = d.toW
     m.top.translation = [d.x, d.y]
@@ -64,24 +86,29 @@ sub layout()
     h = m.top.h
     if w <= 0 or h <= 0 then return
     m.ring.translation = [0, 0]
-    m.ring.width = w
-    m.ring.height = h
+    m.ring.width = w + Ring_Pad()
+    m.ring.height = h + Ring_Pad() * 2
     m.capTl.translation = [0, 0]
     m.capTr.translation = [w - 22, 0]
     m.capBl.translation = [0, h - 22]
     m.capBr.translation = [w - 22, h - 22]
     Mask_Apply(m.mask, w, h)
+    edge = 0
+    if m.fx <> invalid then edge = 1
     for each n in [m.base, m.art]
-        n.width = w
-        n.height = h
+        n.translation = [edge, edge]
+        n.width = w - edge * 2
+        n.height = h - edge * 2
     end for
-    m.video.translation = [6, 6]
-    m.video.width = w - 12
-    m.video.height = h - 12
+    m.video.translation = [7, 7]
+    m.video.width = w - 14
+    m.video.height = h - 14
     shadeH = Int(h * 0.4)
-    m.shade.width = w
+    inset = 0
+    if m.fx <> invalid then inset = 3
+    m.shade.width = w - inset * 2
     m.shade.height = shadeH
-    m.shade.translation = [0, h - shadeH]
+    m.shade.translation = [inset, h - shadeH - inset]
     pad = 16
     m.title.width = w - pad * 2
     m.title.height = 0

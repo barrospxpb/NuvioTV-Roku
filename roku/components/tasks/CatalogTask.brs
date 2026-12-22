@@ -387,7 +387,7 @@ function Home_Build(rows as object, prefs as object, withCollections as boolean)
                 if r.items.Count() >= cap or Bool_Of(cat.skip, false)
                     tile = row.createChild("ContentNode")
                     tile.title = L("Ver todo")
-                    tile.addFields({ itemType: "seeall", gridKey: Str_Of(r.key), metaId: "", idx: row.getChildCount() - 1 })
+                    tile.addFields({ itemType: "seeall", gridKey: Str_Of(r.key), metaId: "", idx: row.getChildCount() - 1, arts: Home_StackArts(row, r.items, cap) })
                 end if
             end if
         end if
@@ -398,6 +398,23 @@ function Home_Build(rows as object, prefs as object, withCollections as boolean)
         Rows_Sort(root, prefs.order)
     end if
     return root
+end function
+
+' Posteres do cartao "Ver tudo": de preferencia os proximos da lista, que a fileira ainda nao mostra.
+function Home_StackArts(row as object, items as object, cap as integer) as object
+    out = []
+    spare = CreateObject("roSGNode", "ContentNode")
+    for i = cap to items.Count() - 1
+        if spare.getChildCount() >= 3 then exit for
+        Content_Item(spare, items[i])
+    end for
+    for each source in [spare, row]
+        for i = 0 to source.getChildCount() - 1
+            url = source.getChild(i).HDPosterUrl
+            if out.Count() < 3 and url <> "" then out.Push(url)
+        end for
+    end for
+    return out
 end function
 
 function Home_Signature(addons as object) as string

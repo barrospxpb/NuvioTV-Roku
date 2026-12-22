@@ -14,10 +14,23 @@ sub init()
     m.track = m.top.findNode("track")
     m.bar = m.top.findNode("bar")
     m.ring = m.top.findNode("ring")
+    m.ring.uri = Ring_Uri()
     m.watched = m.top.findNode("watched")
     m.watchedDot = m.top.findNode("watchedDot")
     m.seenRow = false
     m.body = m.top.findNode("body")
+    m.focused = false
+    m.fxRadius = 22.0
+    m.fx = Fx_Attach(m.art, 22.0)
+    if m.fx <> invalid
+        Fx_Attach(m.shade, 22.0)
+        shadeUri = m.shade.uri
+        m.shade.uri = ""
+        m.shade.uri = shadeUri
+        m.body.insertChild(m.art, 2)
+        m.body.insertChild(m.shade, 3)
+        m.mask.visible = false
+    end if
     m.under = m.body.createChild("Label")
     m.under.font = NV_InterFont("Regular", 27)
     m.under.font.size = 22
@@ -39,6 +52,7 @@ end sub
 
 sub onArtStatus()
     m.frame.visible = m.art.loadStatus <> "ready"
+    paintFocus()
     if m.art.loadStatus <> "failed" then return
     item = m.top.itemContent
     if item = invalid then return
@@ -110,24 +124,24 @@ sub onContent()
     m.name.text = item.title
     m.retried = false
     if item.hasField("channelKey") then m.art.loadDisplayMode = "scaleToFit" else m.art.loadDisplayMode = "scaleToZoom"
-    m.art.uri = item.HDPosterUrl
+    m.seeAll = fieldOf(item, "itemType") = "seeall"
+    if m.seeAll
+        m.art.loadDisplayMode = "scaleToFill"
+        m.art.uri = "pkg:/images/seeall.png"
+    else
+        m.art.uri = item.HDPosterUrl
+    end if
+    if m.stack <> invalid and not m.seeAll then Stack_Clear()
     isFolder = fieldOf(item, "itemType") = "folder"
     m.body.visible = not item.hasField("heroCard")
     Under_Paint()
-    Gif_Update(m.ring.visible)
-    if fieldOf(item, "itemType") = "seeall"
-        m.art.uri = ""
-        m.frame.visible = true
+    Gif_Update(m.focused)
+    if m.seeAll
+        m.frame.visible = m.art.loadStatus <> "ready"
         m.cw.visible = false
+        m.name.visible = false
         m.shade.visible = false
-        m.name.visible = true
-        m.name.maxLines = 2
-        m.name.vertAlign = "center"
-        m.name.color = "0xFFFFFFFF"
-        m.name.translation = [14, 14]
-        m.name.width = m.top.width - 28
-        m.name.height = m.top.height - 28
-        m.name.text = item.title + "  ›"
+        Stack_Paint(item)
     else if isFolder
         hide = item.hasField("hideTitle") and item.hideTitle = true
         m.cw.visible = false
@@ -183,6 +197,119 @@ sub onContent()
         m.track.visible = false
         m.bar.visible = false
     end if
+    paintFocus()
+end sub
+
+' O contorno fica por cima, dentro dos limites do poster: o traço do proprio Effect sai por fora
+' e a lista o corta. A foto com foco recua 1 para nao aparecer atras do traço.
+sub paintFocus()
+    item = m.top.itemContent
+    if item = invalid then return
+    if m.seeAll = true and m.stack <> invalid
+        if m.focused then m.go.uri = "pkg:/images/seeall_go_focus.png" else m.go.uri = "pkg:/images/seeall_go.png"
+    end if
+    m.ring.visible = m.focused
+    w = m.top.width
+    h = m.top.height
+    if m.fx = invalid or w <= 0 or h <= 0 then return
+    channel = item.hasField("channelKey")
+    radius = 22.0
+    if channel then radius = 0.0
+    if m.fxRadius <> radius
+        m.fxRadius = radius
+        m.fx.borderRadius = [radius]
+    end if
+    if channel then return
+    inset = 0
+    if m.ring.visible then inset = 1
+    for each n in [m.art, m.shade]
+        n.translation = [inset, inset]
+        n.width = w - inset * 2
+        n.height = h - inset * 2
+    end for
+end sub
+
+' Cartao "Ver tudo": tres posteres da fileira empilhados, o texto e um botao redondo.
+sub Stack_Build()
+    m.stack = m.body.createChild("Group")
+    m.stackArts = []
+    for each spec in [[87, 36, 93, 138, 0.55], [54, 27, 102, 153, 0.8], [18, 21, 111, 165, 1.0]]
+        k = spec[2] / 111.0
+        shadow = m.stack.createChild("Poster")
+        shadow.uri = "pkg:/images/seeall_shadow.png"
+        shadow.width = 135 * k
+        shadow.height = 189 * k
+        shadow.translation = [spec[0] - 12 * k, spec[1] - 12 * k]
+        shadow.visible = false
+        p = m.stack.createChild("Poster")
+        Fx_Attach(p, 12.0 * k)
+        p.translation = [spec[0], spec[1]]
+        p.width = spec[2]
+        p.height = spec[3]
+        p.loadWidth = 111
+        p.loadHeight = 165
+        p.loadDisplayMode = "scaleToZoom"
+        p.opacity = spec[4]
+        m.stackArts.Push({ art: p, shadow: shadow })
+    end for
+    m.more = m.stack.createChild("Label")
+    m.more.font = NV_InterFont("Bold", 26)
+    m.more.color = "0xFFFFFFFF"
+    m.more.maxLines = 1
+    m.more.vertAlign = "center"
+    m.go = m.stack.createChild("Poster")
+    m.go.width = 42
+    m.go.height = 42
+    m.go.uri = "pkg:/images/seeall_go.png"
+    ' O contorno do foco continua por cima de tudo.
+    m.body.appendChild(m.ring)
+end sub
+
+sub Stack_Clear()
+    m.stack.visible = false
+    for each s in m.stackArts
+        if s.art.uri <> "" then s.art.uri = ""
+        s.shadow.visible = false
+    end for
+end sub
+
+sub Stack_Paint(item as object)
+    if m.stack = invalid then Stack_Build()
+    m.stack.visible = true
+    w = m.top.width
+    h = m.top.height
+    if w <= 0 or h <= 0 then return
+    arts = []
+    if item.hasField("arts") and type(item.arts) = "roArray" then arts = item.arts
+    ' A lista vai do fundo para a frente; o primeiro poster fica na frente.
+    for i = 0 to 2
+        s = m.stackArts[2 - i]
+        url = ""
+        if i < arts.Count() then url = arts[i]
+        if s.art.uri <> url then s.art.uri = url
+        s.shadow.visible = url <> ""
+    end for
+    m.more.text = item.title
+    if w > h
+        x = 198
+        y = 51
+        goAt = [198, 105]
+        room = w - 216
+        m.go.visible = true
+    else
+        x = 18
+        y = h - 72
+        if w = h then y = h - 51
+        goAt = [w - 60, y - 3]
+        ' Em idiomas com texto longo, o texto usa a linha toda e o botao some.
+        m.more.width = 0
+        m.go.visible = m.more.boundingRect().width <= w - 84
+        room = w - 36
+    end if
+    m.go.translation = goAt
+    m.more.translation = [x, y]
+    m.more.height = 36
+    if m.go.visible and w <= h then m.more.width = w - 84 else m.more.width = room
 end sub
 
 sub layoutCard(item as object)
@@ -249,8 +376,8 @@ sub onSize()
     end if
     Mask_Apply(m.mask, w, h)
     Mask_Caps(m.capsHolder, w, h, 22, "0x0C0C0FFF")
-    m.ring.width = w
-    m.ring.height = h
+    m.ring.width = w + Ring_Pad()
+    m.ring.height = h + Ring_Pad() * 2
     m.art.width = w
     m.art.height = h
     m.art.loadWidth = Int(w * 1.60 + 0.5)
@@ -318,10 +445,13 @@ sub onItemFocus()
     if m.top.focusPercent > 0.001 then m.gotPercent = true
     item = m.top.itemHasFocus
     if m.gotPercent = true then item = m.top.focusPercent > 0.5
-    m.ring.visible = item and m.top.rowHasFocus and m.top.rowListHasFocus
+    focused = item and m.top.rowHasFocus and m.top.rowListHasFocus
     if not m.seenRow and (m.top.rowHasFocus or m.top.rowListHasFocus) then m.seenRow = true
-    if not m.seenRow then m.ring.visible = item and Host_Focused()
-    focused = m.ring.visible
+    if not m.seenRow then focused = item and Host_Focused()
+    if focused <> m.focused
+        m.focused = focused
+        paintFocus()
+    end if
     Gif_Update(focused and (m.gotPercent <> true or m.top.focusPercent > 0.95))
     if focused = m.reported then return
     m.reported = focused

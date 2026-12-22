@@ -2251,6 +2251,7 @@ function Gif_Bind() as boolean
     m.gifArt = art
     m.gifLayer = layer
     m.gifRing = m.top.findNode("gifRing")
+    m.gifRing.uri = Ring_Uri()
     return true
 end function
 
@@ -2289,8 +2290,8 @@ sub Gif_Show()
     spot = Gif_Spot(card)
     if spot = invalid then return
     m.gifLayer.translation = spot
-    m.gifArt.translation = [6, 6]
-    m.gifRing.width = w
+    m.gifArt.translation = [3, 3]
+    m.gifRing.width = w + Ring_Pad()
     m.gifRing.height = h
     m.gifRing.blendColor = m.accent
     Mask_Caps(m.top.findNode("gifCaps"), w, h, 22, "0x0C0C0FFF", true)
@@ -2298,7 +2299,7 @@ sub Gif_Show()
     if Instr(1, low, "giphy.com") > 0 and Instr(1, low, ".mp4") > 0 then url = url.Replace(".mp4", ".gif")
     if Instr(1, LCase(url), ".mp4") > 0 then return
     m.gifUrl = url
-    m.gifSize = [w - 12, h - 12]
+    m.gifSize = [w - 6, h - 6]
     m.gifStage = 0
     if Instr(1, LCase(url), "postimg.cc") > 0 then m.gifStage = 1
     Gif_Load()

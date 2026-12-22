@@ -286,8 +286,8 @@ sub buildEpisodes()
         thumbUrl = Ep_Thumb(e, spoil, 448, 252)
         Mask_Caps(g, 448, 252, 22, "0x0C0C0FFF")
         ring = g.createChild("Poster")
-        ring.uri = "pkg:/images/iring.9.png"
-        ring.width = 448
+        ring.uri = Ring_Uri()
+        ring.width = 448 + Ring_Pad()
         ring.height = 252
         ring.translation = [0, 0]
         ring.blendColor = accent
@@ -456,8 +456,8 @@ sub Poster_Node(it as object, i as integer)
     pic.loadDisplayMode = "scaleToZoom"
     Mask_Caps(g, 200, 300, 18, "0x0C0C0FFF", true)
     ring = g.createChild("Poster")
-    ring.uri = "pkg:/images/iring.9.png"
-    ring.width = 200
+    ring.uri = Ring_Uri()
+    ring.width = 200 + Ring_Pad()
     ring.height = 300
     ring.blendColor = "0xD3D3D4FF"
     ring.visible = false
