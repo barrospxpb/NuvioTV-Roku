@@ -34,12 +34,40 @@ Built with **BrightScript** and **SceneGraph**.
 
 **PT-BR:** O NuvioTV-Roku é um cliente independente e não oficial para Roku OS, inspirado no ecossistema Nuvio. O objetivo é oferecer uma experiência nativa em dispositivos Roku. Este projeto não é um aplicativo oficial do Nuvio ou do BestCine.
 
-## What's new in 2.0 beta (build 164) / Novidades da 2.0 beta
+## Screenshots / Telas
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="Home / Tela inicial" width="100%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/details.jpg" alt="Title details / Detalhes" width="49%">
+  <img src="docs/screenshots/collection.jpg" alt="Collection / Coleção" width="49%">
+</p>
+
+## Install / Como instalar
+
+**EN**
+1. On the Roku remote, press Home 3x, Up 2x, Right, Left, Right, Left, Right.
+2. Enable developer mode, set a password and write down the address shown on screen.
+3. Download the `NuvioTV-Roku` ZIP from [Releases](https://github.com/barrospxpb/NuvioTV-Roku/releases) (not "Source code") and keep it zipped.
+4. On a computer or phone on the same network, open that address and sign in as `rokudev` with your password.
+5. Click **Upload**, choose the ZIP, then **Install**. It replaces any other app installed this way.
+
+**PT-BR**
+1. No controle da Roku, aperte Início 3x, Cima 2x, Direita, Esquerda, Direita, Esquerda, Direita.
+2. Ative o modo desenvolvedor, crie uma senha e anote o endereço que aparece na tela.
+3. Baixe o ZIP `NuvioTV-Roku` em [Releases](https://github.com/barrospxpb/NuvioTV-Roku/releases) (não o "Source code") e não descompacte.
+4. No computador ou celular, na mesma rede, abra esse endereço e entre com o usuário `rokudev` e a sua senha.
+5. Clique em **Upload**, escolha o ZIP e depois em **Install**. Ele substitui outro app instalado desse jeito.
+
+## What's new in 2.0 beta (build 173) / Novidades da 2.0 beta
 
 **EN**
 - New look for Discover, collections, title details, Library and Settings
 - Live TV organized by category, with a cached channel list; adult categories are always hidden
-- Two new sidebar styles, in Settings > Layout
+- Two new sidebar styles, in Settings > Layout, now with a silver glass look
+- Smoother rounded posters with a thinner focus outline
+- New "See all" card with stacked posters
 - New sign-in, profile and PIN screens
 - Open an actor or studio to see their titles
 - Trailers dubbed in Brazilian Portuguese when available
@@ -50,7 +78,9 @@ Built with **BrightScript** and **SceneGraph**.
 **PT-BR**
 - Visual novo no Descobrir, nas coleções, nos detalhes, na Biblioteca e nas Configurações
 - TV ao vivo por categorias, com a lista de canais guardada; categorias adultas ficam sempre ocultas
-- Dois visuais novos para a barra lateral, em Configurações > Layout
+- Dois visuais novos para a barra lateral, em Configurações > Layout, agora em vidro prata
+- Pôsteres com cantos mais lisos e contorno mais fino na seleção
+- Card "Ver tudo" novo, com pôsteres empilhados
 - Telas novas de entrada, perfis e PIN
 - Abra um ator ou estúdio para ver os títulos dele
 - Trailers dublados em português do Brasil, quando existem
@@ -66,6 +96,7 @@ The source code does not include API keys. For TMDB features, add your own free 
 - **Nuvio Legacy:** [iqui27/nuvio-native-legacy](https://github.com/iqui27/nuvio-native-legacy) — trabalho de adaptação nativa para TVs e referência importante para a comunidade. / Native TV adaptation and an important community reference.
 - **NuvioTVSmart-Roku:** [Esmequiinn/NuvioTVSmart-Roku](https://github.com/Esmequiinn/NuvioTVSmart-Roku) — este projeto inclui código dele (GPL-3.0); detalhes em [SOURCE-AND-LICENSE.txt](roku/SOURCE-AND-LICENSE.txt). / This project includes code from it (GPL-3.0).
 - **NuvioTV-Roku / Adaptação para Roku:** **[MatteoStudio](https://matteostudio.pages.dev) (Matheus)** — desenvolvimento e manutenção da versão independente para Roku OS (BrightScript/SceneGraph). / Development and maintenance of this independent Roku OS client.
+- **[Facund3s](https://github.com/Facund3s):** relatou o problema nos cantos dos pôsteres e sugeriu a solução. / Reported the poster corner issue and suggested the fix.
 
 **Acknowledgement / Agradecimento:** This project exists thanks to the work shared by the Nuvio and Nuvio Legacy communities. We recognize their original creators and contributors. / Este projeto só é possível graças ao trabalho compartilhado pelas comunidades Nuvio e Nuvio Legacy. Reconhecemos seus criadores e colaboradores.
 

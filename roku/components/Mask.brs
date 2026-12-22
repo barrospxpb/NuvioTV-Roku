@@ -21,6 +21,35 @@ function Mask_Scale() as float
     return k
 end function
 
+' O canto de um .9.png não encolhe em telas 720p, mas a máscara da foto encolhe.
+function Ring_Uri() as string
+    if Ring_Pad() > 0 then return "pkg:/images/ring_thin_hd.9.png"
+    return "pkg:/images/ring_thin_fhd.9.png"
+end function
+
+' Em 720p a largura do contorno perde a fração e a da foto não: sem isto sobra 1 px de foto na direita.
+function Ring_Pad() as integer
+    res = CreateObject("roDeviceInfo").GetUIResolution()
+    if type(res) = "roAssociativeArray" and res.width <> invalid and res.width > 0 and res.width < 1920 then return 1
+    return 0
+end function
+
+' Roku OS 16: cantos e contorno desenhados pela própria imagem. Devolve invalid quando o aparelho não tem suporte.
+' Chamar antes de definir a uri da imagem.
+function Fx_Attach(node as object, radius as float) as dynamic
+    if Mask_Mode() <> "auto" then return invalid
+    if not node.hasField("effect") or not node.hasField("shaderCompatible") then return invalid
+    fx = CreateObject("roSGNode", "Effect")
+    if fx = invalid then return invalid
+    if not fx.hasField("supported") or not fx.hasField("borderRadius") then return invalid
+    if fx.supported = false then return invalid
+    node.shaderCompatible = true
+    fx.borderRadius = [radius]
+    fx.borderWidth = 0.0
+    node.effect = fx
+    return fx
+end function
+
 sub Mask_Apply(node as object, w as dynamic, h as dynamic)
     k = Mask_Scale()
     node.maskSize = [Int(w * k + 0.5), Int(h * k + 0.5)]

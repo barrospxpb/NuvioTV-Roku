@@ -4,7 +4,7 @@
 
 ## 1. Escopo e responsável
 
-NuvioTV-Roku (NuvioTV) é um cliente de código aberto, independente e não oficial para Roku OS, mantido pelo responsável pelo projeto GitHub [barrospxpb](https://github.com/barrospxpb), no Brasil. Esta política descreve a versão 2.0 Beta (Build 164) e o tratamento de dados pelo projeto. Não substitui as políticas dos serviços externos, incluindo Roku e Nuvio. O responsável pelo projeto responde pelo tratamento sob seu controle.
+NuvioTV-Roku (NuvioTV) é um cliente de código aberto, independente e não oficial para Roku OS, mantido pelo responsável pelo projeto GitHub [barrospxpb](https://github.com/barrospxpb), no Brasil. Esta política descreve a versão 2.0 Beta (Build 173) e o tratamento de dados pelo projeto. Não substitui as políticas dos serviços externos, incluindo Roku e Nuvio. O responsável pelo projeto responde pelo tratamento sob seu controle.
 
 ## 2. Dados e finalidades
 
