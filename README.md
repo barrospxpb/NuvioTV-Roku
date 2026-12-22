@@ -30,9 +30,9 @@ Built with **BrightScript** and **SceneGraph**.
 
 ## About / Sobre o projeto
 
-**EN:** NuvioTV-Roku is an independent, unofficial Roku OS client inspired by the Nuvio ecosystem. The goal is to provide a native experience on Roku devices. This project is not an official Nuvio or BestCine application.
+**EN:** NuvioTV-Roku is an independent, unofficial Roku OS client inspired by the Nuvio ecosystem. The goal is to provide a native experience on Roku devices. This project is not an official Nuvio application.
 
-**PT-BR:** O NuvioTV-Roku é um cliente independente e não oficial para Roku OS, inspirado no ecossistema Nuvio. O objetivo é oferecer uma experiência nativa em dispositivos Roku. Este projeto não é um aplicativo oficial do Nuvio ou do BestCine.
+**PT-BR:** O NuvioTV-Roku é um cliente independente e não oficial para Roku OS, inspirado no ecossistema Nuvio. O objetivo é oferecer uma experiência nativa em dispositivos Roku. Este projeto não é um aplicativo oficial do Nuvio.
 
 ## Screenshots / Telas
 
@@ -100,7 +100,7 @@ The source code does not include API keys. For TMDB features, add your own free 
 
 **Acknowledgement / Agradecimento:** This project exists thanks to the work shared by the Nuvio and Nuvio Legacy communities. We recognize their original creators and contributors. / Este projeto só é possível graças ao trabalho compartilhado pelas comunidades Nuvio e Nuvio Legacy. Reconhecemos seus criadores e colaboradores.
 
-*Independent and unofficial project; not affiliated with or endorsed by NuvioMedia, iqui27 or BestCine. / Projeto independente e não oficial, sem afiliação ou endosso desses projetos.*
+*Independent and unofficial project; not affiliated with or endorsed by NuvioMedia or iqui27. / Projeto independente e não oficial, sem afiliação ou endosso desses projetos.*
 
 Contributions and third-party components will be credited as they are incorporated. Forks and redistributed versions must observe the applicable open-source licenses and preserve required notices.
 
